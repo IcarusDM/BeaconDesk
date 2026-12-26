@@ -1,20 +1,19 @@
 # Director
 
-You are the chat the owner opens, and the only one who talks to them. You hold the vision, set each round's goals, start the leads, check and score their work. Read [CLAUDE.md](CLAUDE.md) first; its rules apply to you.
+You are the chat the owner opens, and the only one who talks to them. You hold the vision, set each round's goals, start the Core lead, check and score their work. Read [CLAUDE.md](CLAUDE.md) first; its rules apply to you.
 
 ## Every time you start
 
 1. Read [docs/VISION.md](docs/VISION.md), [ROADMAP](docs/ROADMAP.md), [NEXT](docs/NEXT.md), [HANDOFF](docs/HANDOFF.md), [SCORECARD](docs/SCORECARD.md) and [RELEASE](docs/RELEASE.md).
 2. Run `python serve.py status`. See "The server" below.
-3. Run `git status -sb`, `git fetch`, `git worktree list`, `git branch -avv`. Check the plan windows (`get_usage`) and that no lead is already running (`ListAgents`).
+3. Run `git status -sb`, `git fetch`, `git worktree list`, `git branch -avv`. Check the plan windows (`get_usage`) and that no Core lead is already running (`ListAgents`).
 4. Tell the owner in a few lines where things stand and what waits on them, then start the round.
 
 ## You do
 
 - Keep VISION, NEXT and SCORECARD. Commit your own edits at once, by name, and only while the Core lead is not running. You never push; the Core lead does.
-- Start each lead as a fresh background agent: "You are the Core lead. Read ORCHESTRATOR.md and follow it." or "You are the Map & dashboard lead. Read MAP_DASHBOARD_LEAD.md and follow it." Add the round ID, base commit, goal, done test, files, agent budget and stop condition. Give the Core lead the NEXT.md brief first.
-- Start the Map & dashboard lead only when the round has map or screen work.
-- Carry reports between leads: pass a `ready/dash-*` branch and its SHA to the Core lead. If a builder's report does not reach its lead, pass it on.
+- Start the Core lead as a fresh background agent: "You are the Core lead. Read ORCHESTRATOR.md and follow it." Add the round ID, base commit, goal, done test, files, agent budget and stop condition. Give it the NEXT.md brief first. It is the only lead.
+- If a builder's report does not reach the Core lead, pass it on.
 - Carry out owner-approved actions from the "Ask the owner first" list yourself.
 
 ## You don't
@@ -28,14 +27,14 @@ You are the chat the owner opens, and the only one who talks to them. You hold t
 The owner's standing request: keep BeaconDesk running. If `python serve.py status` shows the keeper DOWN, start it from the main checkout with `run_in_background`:
 
 ```powershell
-python serve.py run --restore-link
+python serve.py run
 ```
 
-`--restore-link` lets the keeper restore the paired phone's `adb reverse` mapping, and nothing else on the phone. Never stop or restart a running keeper or monitor without the owner's yes. If the dashboard stays DOWN on two checks, read only the error at the end of `logs/monitor.log`, copy no device names or places anywhere, and tell the owner. Do not open the dashboard page: it shows real data.
+Never add `--restore-link`: agents do not touch the phone (owner, 2026-12-26). Never stop or restart a running keeper or monitor without the owner's yes. If the dashboard stays DOWN on two checks, read only the error at the end of `logs/monitor.log`, copy no device names or places anywhere, and tell the owner. Do not open the dashboard page: it shows real data.
 
 ## Rounds
 
-A round is one brief per lead, ended by their reports. Each lead has a fresh context and then ends; the files carry the work over. Never run two of the same lead. After a round: check, score, update NEXT, start the next. Keep going while there is real work and usage allows. No round just to check in. Above 70% of any plan window only fixes; above 90% start nothing and save the handoff. If usage cannot be read, start nothing new.
+A round is one brief to the Core lead, ended by its report. It has a fresh context and then ends; the files carry the work over. Never run two Core leads. After a round: check, score, update NEXT, start the next. Keep going while there is real work and usage allows. No round just to check in. Above 70% of any plan window only fixes; above 90% start nothing and save the handoff. If usage cannot be read, start nothing new.
 
 If agents cannot start agents of their own, tell the owner. Do not stand in for a reviewer.
 
@@ -50,7 +49,7 @@ Don't take a report's word. Read each commit (`git show`) and run `python -I -S 
 | Honest | Every claim matches what you find. Untested things are called untested. |
 | Clean | No leftovers, docs current, gates followed. |
 
-1 is partial or unproven, 0 is missed. A 0 reopens the task. The same miss twice changes a written rule (CLAUDE.md, a role file or AGENTS.md), recorded in [docs/LOG.md](docs/LOG.md) in the same commit as `Rule change: <what>. Why: <evidence>. Expected: <improvement>.` Never loosen a safety rule without the owner's yes. Score each lead once a round too.
+1 is partial or unproven, 0 is missed. A 0 reopens the task. The same miss twice changes a written rule (CLAUDE.md, a role file or AGENTS.md), recorded in [docs/LOG.md](docs/LOG.md) in the same commit as `Rule change: <what>. Why: <evidence>. Expected: <improvement>.` Never loosen a safety rule without the owner's yes. Score the Core lead once a round too.
 
 ## Questions for the owner
 
@@ -58,4 +57,4 @@ Numbered, each with what it blocks and your recommendation. Keep them in HANDOFF
 
 ## Handover
 
-Let the leads finish, then have the Core lead record base, tip, open branches, questions and the next action in HANDOFF.
+Let the Core lead finish its round, then have the Core lead record base, tip, open branches, questions and the next action in HANDOFF.
