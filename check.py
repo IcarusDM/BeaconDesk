@@ -1,4 +1,10 @@
-"""Offline BeaconDesk check. Copy only audited sources and synthetic tests."""
+"""Offline BeaconDesk check. Copy only audited sources and synthetic tests.
+
+Tests run with a scratch profile and environment. Python may read only the
+scratch folder and its own installation, and write only in the scratch folder.
+Node gets the matching permission flag (Node 22.13 or later). This guards
+against accidents; it is not a sandbox for hostile code. Review changes first.
+"""
 from pathlib import Path
 import os
 import shutil
@@ -41,7 +47,7 @@ def main():
             dest = work / source.name
             shutil.copyfile(source,dest)
             args = [] if source.name.endswith(".test.js") else ["--check"]
-            subprocess.run([node,*args,str(dest)],cwd=work,env=env,check=True,stdin=subprocess.DEVNULL)
+            subprocess.run([node,"--permission",f"--allow-fs-read={work}",*args,str(dest)],cwd=work,env=env,check=True,stdin=subprocess.DEVNULL)
         print("BeaconDesk offline check complete")
 
 
@@ -79,7 +85,29 @@ def in_scratch(name):
         name = url2pathname(parts.path)
     path = Path(name)
     return path.is_absolute() and path.resolve().is_relative_to(SCRATCH)
+PYTHON = tuple({Path(os.path.realpath(p)) for p in (sys.base_prefix, sys.base_exec_prefix)})
+# Audit events that name files: how many leading arguments are paths, and whether they write.
+FILE_EVENTS = {'os.listdir': (1, False), 'os.scandir': (1, False), 'os.mkdir': (1, True),
+               'os.remove': (1, True), 'os.rmdir': (1, True), 'os.chmod': (1, True),
+               'os.truncate': (1, True), 'os.rename': (2, True), 'os.link': (2, True),
+               'os.symlink': (2, True)}
+def guard(name, writes):
+    if isinstance(name, int):
+        return  # an already open descriptor
+    name = os.fsdecode('.' if name is None else name)
+    if name.lower() == os.devnull:
+        return
+    path = Path(os.path.realpath(name))
+    allowed = (SCRATCH,) if writes else (SCRATCH, *PYTHON)
+    if not any(path.is_relative_to(base) for base in allowed):
+        raise RuntimeError('File access outside the check folder forbidden')
 def block(event,args):
+    if event=='open':
+        guard(args[0], bool(args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC)))
+    elif event in FILE_EVENTS:
+        count, writes = FILE_EVENTS[event]
+        for name in args[:count]:
+            guard(name, writes)
     if event.startswith(('socket.', 'subprocess.', 'os.system', 'os.startfile')):
         raise RuntimeError('External access forbidden')
     if event=='sqlite3.connect' and args[0]!=':memory:' and not in_scratch(args[0]):
