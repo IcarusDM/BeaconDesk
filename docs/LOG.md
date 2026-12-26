@@ -1,0 +1,8 @@
+# Work log
+
+## Bootstrap / codex/beacondesk-director
+
+- Added project-local Director, Core and Map & Library responsibilities. Kept CAP-3D outside their authority. Found no previous BeaconDesk suite. Added a synthetic archive check.
+- fd0cb48 continued the prior GPS queue and archive. Added ordered Bluetooth placements, archive sessions, scoped exports, route replay and saved tile fallback. Review identified a stalled conflict queue and stale selection pages. Conflicts now stay in the upgraded phone outbox while other readings sync. No automatic conflict resolution.
+- Existing Android artifact predates the source edits. No rebuild, signing, installation, app launch, device access, real database operation or live check during bootstrap. Root project tests are separate.
+- The isolated check passed five synthetic archive tests, Python compilation and dashboard JavaScript syntax. The first run exposed a bad HTTP exception stub in the harness. Corrected the stub and reran the entire check. These tests were added after the initial implementation. Browser playback and Android remain unverified.
