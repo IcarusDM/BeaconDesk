@@ -1,9 +1,12 @@
 """Made-up old databases: a copy is saved before any of them is upgraded."""
+import os
 import sqlite3
 import tempfile
+import time
 import unittest
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import atlas
@@ -85,6 +88,22 @@ class FullDisk(sqlite3.Connection):
         raise sqlite3.OperationalError("database or disk is full")
 
 
+class FailsAtInventory(sqlite3.Connection):
+    """Stops after Library's changes are committed, before Inventory's tables."""
+
+    def executescript(self, script):
+        if "inventory_settings" in script:
+            raise sqlite3.OperationalError("cut off")
+        return super().executescript(script)
+
+
+def mark(path, value=None):
+    with closing(sqlite3.connect(path)) as db:
+        if value is not None:
+            db.execute(f"PRAGMA user_version={value}")
+        return db.execute("PRAGMA user_version").fetchone()[0]
+
+
 class UpgradeTests(unittest.TestCase):
     def folder(self, script=None):
         tmp = tempfile.TemporaryDirectory()
@@ -135,6 +154,112 @@ class UpgradeTests(unittest.TestCase):
             open_as_monitor(root, FullDisk)
         self.assertEqual(b"earlier copy", (root / COPY).read_bytes())
 
+    def test_a_retry_keeps_the_copy_of_the_original(self):
+        for name, script in OLD.items():
+            with self.subTest(name):
+                root = self.folder(script)
+                before = contents(root / "history.db")
+                for _ in range(2):
+                    with self.assertRaises(sqlite3.Error):
+                        open_as_monitor(root, FailsAtInventory)
+                open_as_monitor(root)
+                self.assertEqual(before, contents(root / COPY))
+
+    def test_a_later_upgrade_or_a_lost_copy_is_copied_again(self):
+        for case in ("mark from another shape", "copy missing"):
+            with self.subTest(case):
+                root = self.folder(FIRST)
+                with self.assertRaises(sqlite3.Error):
+                    open_as_monitor(root, FailsAtInventory)
+                self.assertNotEqual(0, mark(root / "history.db"))
+                if case == "copy missing":
+                    (root / COPY).unlink()
+                else:
+                    mark(root / "history.db", 7)
+                before = contents(root / "history.db")
+                open_as_monitor(root)
+                self.assertEqual(before, contents(root / COPY))
+
+    def test_a_failed_copy_leaves_no_mark(self):
+        root = self.folder(FIRST)
+        with self.assertRaises(sqlite3.Error):
+            open_as_monitor(root, FullDisk)
+        self.assertEqual(0, mark(root / "history.db"))
+
+    def keep(self, root, during):
+        """Run the keeper on a fake clock with a monitor that never answers.
+
+        during(second) runs after each wait. Returns when the monitor was killed.
+        """
+        clock, killed = [time.time()], []
+        first = clock[0]
+        stop = root / "serve.stop"
+
+        class Monitor:
+            returncode = None
+
+            def poll(self):
+                return self.returncode
+
+            def kill(self):
+                if not stop.exists():
+                    killed.append(clock[0] - first)
+                self.returncode = 1
+
+            def wait(self):
+                pass
+
+        def sleep(seconds):
+            clock[0] += seconds
+            during(clock[0] - first, clock[0])
+            if clock[0] - first >= 300:
+                stop.touch()
+
+        lock = SimpleNamespace(settimeout=lambda _: None, accept=lambda: (_ for _ in ()).throw(OSError()))
+        with patch.object(serve, "DATA", root), patch.object(serve, "STOP", stop), \
+                patch.object(serve, "time", SimpleNamespace(time=lambda: clock[0], sleep=sleep)), \
+                patch.object(serve, "start", Monitor), patch.object(serve, "say"), \
+                patch.object(serve, "answers", return_value=False), \
+                patch.object(serve, "port_busy", return_value=False):
+            serve.keep(lock)
+        return killed
+
+    def test_the_keeper_waits_while_this_monitor_is_copying(self):
+        root = self.folder()
+        pending = root / "history.before-upgrade.pending"
+
+        def during(second, now):
+            if second <= 150:
+                pending.touch()
+                os.utime(pending, (now, now))
+            else:
+                pending.unlink(missing_ok=True)
+
+        killed = self.keep(root, during)
+        # A full grace period follows the copy, for the upgrade itself.
+        self.assertGreaterEqual(killed[0], 150 + serve.GRACE_S)
+
+    def test_a_copy_left_by_an_earlier_run_does_not_hide_a_hang(self):
+        root = self.folder()
+        pending = root / "history.before-upgrade.pending"
+        pending.touch()
+        os.utime(pending, (time.time() - 3600,) * 2)
+        killed = self.keep(root, lambda second, now: None)
+        self.assertLess(killed[0], serve.GRACE_S + 30)
+
+    def test_the_keeper_sees_the_copy_the_monitor_makes(self):
+        root, seen, began = self.folder(FIRST), [], time.time() - 1
+
+        class Watched(sqlite3.Connection):
+            def backup(self, *args, **kwargs):
+                super().backup(*args, **kwargs)
+                seen.append(serve.copying(began))
+
+        with patch.object(serve, "DATA", root):
+            open_as_monitor(root, Watched)
+            self.assertEqual([True], seen)
+            self.assertFalse(serve.copying(began))
+
     def test_a_cut_off_copy_does_not_block_the_next_start(self):
         root = self.folder(FIRST)
         (root / "history.before-upgrade.pending").write_bytes(b"cut off" * 100)
@@ -155,6 +280,7 @@ class UpgradeTests(unittest.TestCase):
         (new / COPY).write_bytes(b"earlier copy")
         open_as_monitor(new)
         self.assertEqual(b"earlier copy", (new / COPY).read_bytes())
+        self.assertEqual(0, mark(new / "history.db"))
 
     def test_the_current_shape_matches_what_the_code_creates(self):
         root = self.folder()

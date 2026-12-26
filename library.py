@@ -8,6 +8,7 @@ import math
 import re
 import sqlite3
 import time
+import zlib
 
 from aiohttp import ClientSession, ClientError, web
 
@@ -48,12 +49,19 @@ def save_before_upgrade(db, root):
 
     Raises if the copy cannot be saved, so that the upgrade does not happen.
     A new or up-to-date database is left alone, and so is an earlier copy.
+
+    Once saved, the database is marked (user_version) with the shape it is being
+    upgraded to. A start after a cut-off upgrade then keeps that copy instead of
+    replacing it with a half-upgraded one.
     """
     tables = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone()
     if not tables or all(set(columns.split()) <= {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
                          for table, columns in CURRENT.items()):
         return
     target = root / "history.before-upgrade.db"
+    shape = zlib.crc32(repr(sorted(CURRENT.items())).encode()) & 0x7FFFFFFF  # fits user_version
+    if target.is_file() and db.execute("PRAGMA user_version").fetchone()[0] == shape:
+        return
     pending = target.with_suffix(".pending")
     pending.unlink(missing_ok=True)  # cut off last time
     try:
@@ -63,6 +71,7 @@ def save_before_upgrade(db, root):
         pending.replace(target)
     finally:
         pending.unlink(missing_ok=True)
+    db.execute(f"PRAGMA user_version={shape}")  # only after the copy is in place
     logging.warning("Saved a copy of the history database before upgrading it: %s", target.name)
 
 

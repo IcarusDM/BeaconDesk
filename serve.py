@@ -6,7 +6,8 @@
 
 A monitor that is already running (started some other way) is watched, never
 killed; if it goes away the keeper starts this checkout's monitor. The monitor
-itself saves a copy before it upgrades an older history database (library.py).
+itself saves a copy before it upgrades an older history database (library.py),
+and is not counted as hung while that copy is being written.
 With run --restore-link the keeper also restores the phone's link: see restore_phone_link.
 Leave automatic phone linking off when another build is using the Pixel.
 """
@@ -50,6 +51,15 @@ def port_busy(port):
     with socket.socket() as s:
         s.settimeout(1)
         return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def copying(started):
+    """True while the monitor started at this time is copying the database before an upgrade."""
+    try:
+        # An older file is left from an earlier run and says nothing about this one.
+        return (DATA / "history.before-upgrade.pending").stat().st_mtime >= started
+    except OSError:
+        return False
 
 
 def kill_child_with_me():
@@ -160,6 +170,7 @@ def start():
 
 def keep(lock):
     process, started, next_try, wait, misses, outside = None, 0.0, 0.0, 0, 0, False
+    quiet = 0.0  # the grace period runs from here: the start, or the end of its database copy
     try:
         while not STOP.exists():
             lock.settimeout(0)  # drain status connections
@@ -179,6 +190,7 @@ def keep(lock):
                     outside = False
                     try:
                         process, started, misses = start(), now, 0
+                        quiet = now
                     except OSError as error:
                         next_try = now + MAX_WAIT_S
                         say(f"could not start the monitor: {type(error).__name__}: {error}")
@@ -190,7 +202,9 @@ def keep(lock):
                     misses = 0
                     if now - started > HEALTHY_S:
                         wait = 0
-                elif now - started >= GRACE_S:
+                elif copying(started):
+                    quiet, misses = now, 0
+                elif now - quiet >= GRACE_S:
                     misses += 1
                     if misses >= MISSES:
                         why = "stopped answering"
