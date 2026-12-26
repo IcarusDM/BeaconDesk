@@ -227,16 +227,20 @@ class LegacyHistory(unittest.TestCase):
     def test_rows_added_after_upgrade_survive_two_reopens_beside_legacy_rows(self):
         db = self.legacy()
         lib = Library(db,self.root)
-        lib.record("dev-a",observed=50,sample_id="s1",source="PC Wi-Fi",signal=-60)
+        self.assertEqual(1,lib.record("dev-a",observed=50,sample_id="s1",source="PC Wi-Fi",signal=-60))
         with patch("library.time.time",return_value=60):
             lib.position("dev-a",100.0,9,9,5)
-        lib.ingest([[NEW,7,9000,1,2,3,-1,-1,111]])
-        written = self.tables(db)
-        for name, rows in UPGRADED.items():
-            if name != "device_counts":
-                self.assertLessEqual(set(rows),set(written[name]),name)
-        self.assertEqual([("dev-a",5,60.0), ("dev-b",1,11.0), ("dev-c",1,12.5)],
-                         written["device_counts"])
+        self.assertEqual(7,lib.ingest([[NEW,7,9000,1,2,3,-1,-1,111]]))
+        estimate = '{"source":"BLE estimate","anchor":100.0,"xFeet":9,"absYFeet":9,"gapFeet":5}'
+        written = dict(UPGRADED,
+            measurements=UPGRADED["measurements"]+[
+                (13,"dev-a",50.0,'{"source":"PC Wi-Fi","signal":-60}',lib.run,"s1"),
+                (14,"dev-a",60.0,estimate,lib.run,None)],
+            device_counts=[("dev-a",5,60.0), ("dev-b",1,11.0), ("dev-c",1,12.5)],
+            positions=UPGRADED["positions"]+[(5,"dev-a",100.0,60.0,9.0,9.0,5.0,lib.run)],
+            fixes=UPGRADED["fixes"]+[(NEW,7,9000,1.0,2.0,3.0,-1.0,-1.0,111)],
+            routes=UPGRADED["routes"]+[(NEW,"pixel",9000,9000,1)])
+        self.assertEqual(written,self.tables(db))
         for _ in range(2):
             db, lib = self.reopen(db)
             self.assertEqual(written,self.tables(db))
