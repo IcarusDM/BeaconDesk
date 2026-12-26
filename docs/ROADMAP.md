@@ -5,12 +5,12 @@ Core maintains this queue. Decisions follow the owner's priority of preserving d
 1. **Integrated (BD-01, C1), live evidence open** Archive upgrades and GPS outbox. Synthetic tests now cover upgrade plus two reopens, row retention, conflict retention and unrelated trips at the Library level. Require a red-first regression for each subsequent fix.
 2. **Integrated (BD-01, M1), live evidence open** Device sessions, history cursor, saved receiver placements and export boundaries. Three delayed-selection fixes. Browser playback is unverified.
 3. **Ready** Offline geometry and timeline fixtures for missing pages, clock shifts, crossings, overlapping endpoints, uncertainty gates and saved imagery at different scales.
-4. **Ready, waiting on the owner's yes** Android update to 1.7 (steps in HANDOFF.md). Real archive upgrade evidence stays open and needs a separately authorized local session. Keep signing material private. Continue synthetic work independently.
+4. **Installed 2026-12-26** Android app 1.7 over 1.4. Real archive upgrade evidence stays open and needs a separately authorized local session. Keep signing material private. Continue synthetic work independently.
 5. **Deferred** Deeper analysis until the owner accepts recording quality.
 
 ## Release blockers for any phone or PC update
 
-- Closed in source by BD-02, not proven on a device: any app could set the link key, and the phone did not authenticate the PC.
+- Closed in source by BD-02: any app could set the link key, and the phone did not authenticate the PC. Pairing and the signed link work on the phone; that an ordinary app is blocked is not proven.
 - Upgrade the PC before the phone. App 1.7 sends nothing to a monitor started before BD-02.
 - Old-monitor rollback after upgrade: old code cannot insert into an upgraded database, so BLE estimates fail (reproduced synthetically). This includes starting the old CAP-3D monitor.
 - Held conflicts and old phone builds: a sender without holdConflicts gets 409 on a conflict, loses the whole heartbeat and stalls its queue, unrelated trips included. The installed phone build has not been checked.
@@ -21,8 +21,10 @@ Core maintains this queue. Decisions follow the owner's priority of preserving d
 
 ## Phone link: unproven and follow-ups (BD-02)
 
-- Not run on a device: that adb's shell can start PairActivity and ordinary apps cannot (rests on the DUMP declaration in android-35 android.jar, protection signature|privileged|development, and AOSP's Shell manifest requesting it), that the new app syncs, and that the upgrade keeps the key. Source tests cannot show these. An app the owner grants DUMP with `adb shell pm grant` could pair.
-- Optional, owner's decision: rotate the pairing key. Apps up to 1.6 sent it to whatever held phone port 18770. No sign it was captured. Rotation means stopping the monitor, deleting pixel.key unread, starting and pairing again.
+- Proven on the phone 2026-12-26: adb's shell pairs through PairActivity, and 1.7 completes the signed exchange with the new key. Not proven: that ordinary apps cannot start PairActivity (rests on the DUMP declaration in android-35 android.jar, protection signature|privileged|development, and AOSP's Shell manifest requesting it). Source tests cannot show this. An app the owner grants DUMP with `adb shell pm grant` could pair.
+- Done 2026-12-26: pairing key rotated, since apps up to 1.6 sent it to whatever held phone port 18770.
+- The adb reverse forward is not restored after the phone reconnects, so the app stays offline until someone runs it. Candidate: the keeper restores 18770 only, for an already authorized Pixel.
+- connect.py can list the same Pixel twice and prompt. adb shell swallows piped input, so the answer cannot be piped.
 - A forwarded dashboard port (18769) lets any app on the phone fetch the page and its API key. Now off unless `--phone-dashboard`. The dashboard itself still has no phone authentication.
 - Remove the PC's legacy raw-key header once no app before 1.7 is installed.
 - Hello and upload use separate connections. An app grabbing the port in between would receive one batch, but cannot acknowledge it.

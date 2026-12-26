@@ -6,17 +6,10 @@ BD-02 is integrated: a2328d6 and 72a48e0 on base e82803d, plus this record. No f
 
 Server: an outside old monitor was running when the keeper first started. It stopped on its own about 03:00 and the keeper started this repository's monitor. The owner approved the switch. No database upgrade ran. A hash-checked copy without key files is in backups/pre-switch-2026-12-26/.
 
-First next action: the Director updates the phone, after the owner's yes. Order matters.
+Phone update, 2026-12-26, done by the Director with the owner's approval: the monitor was restarted on e4a1342; app 1.7 (8) was built, signed with the existing key and installed over 1.4 with connect.py; the dashboard forward (18769) was removed; the pairing key was rotated (old pixel.key deleted unread, new one made by the monitor) and the phone paired again. After wireless debugging was turned back on and the 18770 forward restored by hand, the phone showed "PC connected · Ready".
 
-1. Restart the monitor so it loads the new receiver.py: `python serve.py stop`, then `python serve.py` in the background, then `python serve.py status`. The new app cannot sync with a monitor started before this merge; it keeps its points and shows "PC not verified".
-2. On the phone, stop the receiver.
-3. Confirm the existing signing key is present, without reading it: `Test-Path "$env:LOCALAPPDATA\BeaconDesk\receiver-debug.jks"`. If False, stop: Build.ps1 would create a new one.
-4. From the main checkout, in PowerShell: `.\Pixel\Build.ps1`.
-5. With the Pixel connected and authorized: `python Pixel\connect.py` (USB) or `"Wireless Pixel.cmd"`. It installs over the old app, forwards port 18770 and pairs with the same key. It also opens the dashboard in the browser.
-6. If install reports a signature mismatch, stop. Never uninstall: that erases the queued points and key.
-7. Clear an old dashboard forward with `adb reverse --remove tcp:18769` (an error that none exists is fine; adb may be at `$env:USERPROFILE\Downloads\platform-tools\adb.exe`).
-8. On the phone, tap Start Bluetooth receiver. Expect "PC connected".
+First next action: the phone link does not come back by itself. See the two new follow-ups in ROADMAP.md. If the phone shows "PC offline", check that wireless debugging is on and that `adb reverse tcp:18770 tcp:18770` is in place; phone access needs the owner's yes.
 
-Not proven: no device was used. See ROADMAP.md for what source tests cannot show and for the optional key rotation.
+Still unproven: that an ordinary app is blocked from PairActivity.
 
 Evidence: `python -I -S -B check.py` passed (23 Python tests, 8 UI cases). Java compiled and the manifest linked in scratch only; a JVM client and the real aiohttp receiver completed the signed exchange on a random loopback port with a made-up key.

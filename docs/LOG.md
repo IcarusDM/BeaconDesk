@@ -36,3 +36,9 @@ The outside old monitor stopped on its own about 03:00 and the keeper started th
 - Independent review approved a2328d6 with no hold findings. Its item on an empty pixel.key accepting unsigned uploads was introduced here; fixed failing-first in 72a48e0 and re-reviewed.
 - 1.4 has no on-phone database, so this upgrade has no queued points to lose. 1.5 and 1.6 layouts upgrade in place.
 - No device, adb, signing, install or launch.
+
+## Phone update to 1.7, 2026-12-26
+
+- Done by the Director with the owner's approval in chat. Monitor restarted on e4a1342. App 1.7 (8) built, signed with the existing key and installed over 1.4 with connect.py. Dashboard forward 18769 removed. Pairing key rotated (old pixel.key deleted unread) and the phone paired again through PairActivity.
+- About 09:22 the phone showed "PC offline": it was not connected to wireless debugging. After the owner turned it on, the 18770 reverse forward was missing. Restoring it by hand gave "PC connected · Ready".
+- This proves pairing through PairActivity from adb shell and the signed exchange on the real phone. Blocking of an ordinary app is still unproven, so the S1 Correct mark stays 1.
