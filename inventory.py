@@ -11,6 +11,9 @@ from library import Library
 
 # The PC hears many advertisements a second. History keeps one per device in this long.
 PC_BLE_SECONDS = 2
+# Some phone readings carry only an age in whole seconds. Their computed time shifts
+# by a second with rounding, and by another when a report arrives late.
+AGE_SLACK_SECONDS = 2
 
 
 def endpoint(salt, protocol, address):
@@ -82,7 +85,28 @@ class Inventory(Library):
         limited = fields["source"] == "PC BLE"
         tick = time.monotonic() if limited else None
         keep = not (limited and device in self.kept and tick - self.kept[device] < PC_BLE_SECONDS)
+        aged = fields["source"] == "Pixel cell" or str(sample_id).startswith("pixel/legacy/")
         with self.transaction():
+            # Compared with the stored time, which never moves, so later repeats match too.
+            if aged and self.db.execute(
+                """
+                SELECT 1 FROM measurements
+                WHERE device=? AND stamp BETWEEN ? AND ?
+                  AND (sample_id LIKE 'pixel/legacy/%' OR json_extract(reading,'$.source')='Pixel cell')
+                  AND json_extract(reading,'$.source')=? AND json_extract(reading,'$.signal') IS ?
+                  AND json_extract(reading,'$.serving') IS ? AND json_extract(reading,'$.mhz') IS ?
+            """,
+                (
+                    device,
+                    stamp - AGE_SLACK_SECONDS,
+                    stamp + AGE_SLACK_SECONDS,
+                    fields["source"],
+                    value,
+                    fields.get("serving"),
+                    fields.get("mhz"),
+                ),
+            ).fetchone():
+                return False
             if keep and not super().record(device, observed=stamp, sample_id=sample_id, **fields):
                 # The first repeated scan after an upgrade can fill in missing metadata.
                 if details and sample_id:

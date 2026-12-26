@@ -297,9 +297,129 @@ class LoopTests(unittest.TestCase):
             raise KeyError("made up")
 
         with self.assertLogs(level="ERROR") as logs:
-            self.loop(self.collectors.supervise("WiFi", worker), turns=2)
-        self.assertEqual((len(attempts), self.slept, len(logs.records)), (2, [25, 25], 2))
+            self.loop(self.collectors.supervise("WiFi", worker), turns=3)
+        self.assertEqual((len(attempts), self.slept, len(logs.records)), (3, [25, 25, 25], 1))
+        self.assertIsNotNone(logs.records[0].exc_info)
         self.assertEqual(self.collectors.status["WiFi"], "Retrying · KeyError")
+
+    def logged(self, outcomes):
+        """Run the router collector through the outcomes; return the logged error types."""
+        a, b, c, d = self.router({}, {})
+        remaining = iter(outcomes)
+
+        def associations(text):
+            outcome = next(remaining)
+            if isinstance(outcome, Exception):
+                raise type(outcome)(*outcome.args)  # fresh, as a real failure is
+            return {}
+
+        with a, b, c, patch.object(collectors.gateway, "associations", associations):
+            with self.assertLogs(level="ERROR") as logs:
+                self.loop(self.collectors.supervise("Gateway", self.collectors.network),
+                          turns=len(outcomes))
+        return [record.exc_info[0] for record in logs.records]
+
+    def test_a_new_kind_of_failure_is_still_logged(self):
+        outcomes = [ValueError("made up"), ValueError("made up"), ValueError("other"),
+                    KeyError("made up"), ValueError("made up"), KeyError("made up")]
+        self.assertEqual(self.logged(outcomes), [ValueError, ValueError, KeyError])
+
+    def test_a_failure_after_recovery_is_logged_again(self):
+        fail = ValueError("made up")
+        self.assertEqual(self.logged([fail, fail, {}, fail, fail]), [ValueError, ValueError])
+        self.assertEqual(self.slept, [25, 25, 15, 25, 25])
+
+    def test_wifi_and_bluetooth_recovery_is_noticed(self):
+        calls = []
+
+        def sample(request):
+            calls.append(request)
+            if len(calls) != 2:
+                raise OSError("made up")
+            return [], None
+
+        with patch.object(collectors.airwaves, "sample", sample):
+            with self.assertLogs(level="ERROR") as logs:
+                self.loop(self.collectors.supervise("WiFi", self.collectors.wifi), turns=4)
+        self.assertEqual(len(logs.records), 2)
+
+        # Stops at once twice, then runs through one check before it stops again.
+        states = iter(["ABORTED", "ABORTED", "STARTED", "ABORTED"])
+
+        class Watcher:
+            @property
+            def status(inner):
+                state = next(states, None)
+                if state is None:
+                    raise Stop
+                return types.SimpleNamespace(name=state)
+
+        class Scanner:
+            def __init__(inner, callback, **kwargs):
+                inner._backend = types.SimpleNamespace(watcher=Watcher())
+
+            async def __aenter__(inner):
+                return inner
+
+            async def __aexit__(inner, *args):
+                return False
+
+        with patch.object(collectors, "BleakScanner", Scanner):
+            with self.assertLogs(level="ERROR") as logs:
+                self.loop(self.collectors.supervise("Bluetooth", self.collectors.bluetooth), turns=99)
+        self.assertEqual(len(logs.records), 2)
+
+
+class CachedReadingTests(unittest.TestCase):
+    """A phone repeats cached readings with only a whole-second age to date them."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.store = Inventory(sqlite3.connect(":memory:", isolation_level=None), Path(tmp.name))
+        self.addCleanup(self.store.db.close)
+        self.radio = collectors.PixelRadio(self.store)
+
+    def ingest(self, seconds, **report):
+        clock = types.SimpleNamespace(time=lambda: NOW + seconds, monotonic=lambda: seconds)
+        with patch.object(collectors, "time", clock), patch.object(inventory, "time", clock):
+            self.radio.ingest(report)
+
+    def rows(self):
+        return self.store.db.execute(
+            "SELECT stamp,json_extract(reading,'$.signal') FROM measurements ORDER BY seq").fetchall()
+
+    def test_a_repeated_cell_report_is_stored_once_and_left_as_first_stored(self):
+        def cell(age, level=-95, serving=True, channel=500):
+            return ["LTE", 66, channel, level, age, serving]
+
+        self.ingest(0.9, cells=[cell(5)])
+        first = self.rows()
+        self.ingest(11.1, cells=[cell(15)])  # the rounded age moved the stamp by a second
+        self.ingest(20.9, cells=[cell(26)])  # and the other way
+        self.ingest(31.9, cells=[cell(34)])  # two seconds: a late delivery on top of rounding
+        self.ingest(100.9, cells=[cell(106)])
+        self.assertEqual(self.rows(), first)
+        self.ingest(100.9, cells=[cell(106, level=-96), cell(106, serving=False),
+                                  cell(106, channel=501), cell(101)])
+        self.assertEqual(len(self.rows()), 5)
+
+    def test_a_repeated_access_point_without_a_tick_is_stored_once(self):
+        self.ingest(0.9, aps=[[MAC, 2412, -50, 5]])
+        first = self.rows()
+        self.ingest(11.1, aps=[[MAC, 2412, -50, 15]])
+        self.ingest(20.9, aps=[[MAC, 2412, -50, 26]])
+        self.ingest(100.9, aps=[[MAC, 2412, -50, 106]])
+        self.assertEqual(self.rows(), first)
+        self.ingest(100.9, aps=[[MAC, 2412, -51, 106], [OTHER, 2412, -50, 106], [MAC, 2412, -50, 101]])
+        self.assertEqual(len(self.rows()), 4)
+
+    def test_access_points_with_a_tick_are_told_apart_by_it(self):
+        for tick in (77, 78):
+            row = [MAC, 2412, -50, 5, tick, int(NOW * 1000), 3]
+            self.ingest(0, aps=[row])
+            self.ingest(30, aps=[row])
+        self.assertEqual(len(self.rows()), 2)
 
 
 def nearby(**changes):
