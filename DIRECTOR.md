@@ -13,16 +13,16 @@ The owner asked the Director to start BeaconDesk and keep it running. This is th
 - `dashboard` DOWN for two checks, or the keeper ending three times in ten minutes: read the end of `logs/monitor.log` for the error only, never copy device names or locations into briefs or files, give Core the fix, and tell the owner.
 - Don't open or fetch the dashboard page: it shows real data and carries a session key. Status is the only check.
 - The first start of newer code upgrades the history database. The keeper saves `history.before-upgrade.db` beside it first. Don't read either.
-- Merged Python changes apply at the next restart. To restart on purpose, ask the owner, then `python serve.py stop` and start again. Don't stop it between rounds.
+- Merged Python changes apply at the next monitor start, including an automatic restart after a crash. Dashboard files are read from the main checkout on every request, so merged UI changes are live at the next page load. To restart on purpose, ask the owner, then `python serve.py stop` and start again. Don't stop it between rounds.
+- `python portable.py export` and `restore` touch the real history: only when the owner asks. Restore needs the keeper stopped (ask first); don't start it again until the restore has finished.
 
 ## Startup and round
 
-
-1. Read CLAUDE.md and all six docs files. Check owner instructions, plan windows, available delegation, current worktrees, branch heads, dirty paths, recent commits and the previous handoff. Compare the proposed base with Git. Use main as the standalone baseline. Check for newer work before branching.
+1. Read CLAUDE.md and all six docs files. Check owner instructions, plan windows, available delegation, current worktrees, branch heads, dirty paths, recent commits and the previous handoff. Compare the proposed base with Git. Use main as the standalone baseline. Check for newer work before branching. Run a live diagnosis (phone, logs, adb) only when the owner asks for it, and only as far as asked.
 2. Check for active leads by role and round ID before spawning. Never duplicate a lead. Confirm stopped agents before replacement. Give each active lead a fresh context, exact base SHA, goal, acceptance evidence, files, agent budget and stop condition for one round. Give Core the brief for NEXT.md before work starts. Only start a lead with real work.
 3. Receive each report yourself. Pass Map & Library's ready branch and SHA down to Core. Send review findings back through the owning lead. Keep an owner question open with its blocker and recommendation while other independent work proceeds.
 4. Read each commit and full diff against its base. Check the claimed files, test evidence, review verdict and actual scope. Compare sequence and timestamp behavior with VISION.md. Ask for corrections through that lead. Never accept a report as proof. Say what was skipped.
-5. Score each task and deliver the marks to Core before integration. Require Core's final check and recorded outcome. End both lead contexts after each round. Start fresh rounds immediately while the host runs, real work remains and usage permits. No check-in rounds, timers, paid overages or unattended installations.
+5. Score each task and deliver the marks to Core before integration. Require Core's final check and recorded outcome. End both lead contexts after each round. Start fresh rounds immediately while the host runs, real work remains and usage permits. No check-in rounds, timers (other than the server fallback wake-up above, where the chat has a tool for one), paid overages or unattended installations.
 
 ## Scoring and handover
 

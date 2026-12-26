@@ -24,16 +24,21 @@ def android(*args, serial=None, timeout=45):
 
 
 def phones():
-    result = []
+    """Each authorized Pixel once. Wireless debugging lists one phone by address and by mDNS name."""
+    result = {}
     for line in android("devices").splitlines()[1:]:
-        fields = line.split()
-        if len(fields)<2 or fields[1]!="device":
+        # An mDNS name can contain spaces; adb separates it from the state with a tab.
+        serial, _, state = line.partition("\t")
+        if state.strip()!="device":
             continue
-        serial=fields[0]
         model=android("shell","getprop","ro.product.model",serial=serial)
-        if "pixel" in model.lower():
-            result.append((serial,model))
-    return result
+        if "pixel" not in model.lower():
+            continue
+        hardware=android("shell","getprop","ro.serialno",serial=serial) or serial
+        rank=2 if "._adb" in serial else 1 if ":" in serial else 0  # USB, address, mDNS
+        if hardware not in result or rank<result[hardware][0]:
+            result[hardware]=(rank,serial,model)
+    return [(serial,model) for _,serial,model in result.values()]
 
 
 def endpoint(prompt):

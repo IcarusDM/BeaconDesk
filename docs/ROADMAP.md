@@ -1,55 +1,58 @@
 # Roadmap
 
-Core maintains this queue. Decisions follow the owner's priority of preserving data ahead of analysis.
+Core maintains this queue. Data safety and portability come first, then faithful replay, then analysis.
 
-1. **Integrated (BD-01, C1), live evidence open** Archive upgrades and GPS outbox. Synthetic tests now cover upgrade plus two reopens, row retention, conflict retention and unrelated trips at the Library level. Require a red-first regression for each subsequent fix.
-2. **Integrated (BD-01, M1), live evidence open** Device sessions, history cursor, saved receiver placements and export boundaries. Three delayed-selection fixes. Browser playback is unverified.
-3. **Ready** Offline geometry and timeline fixtures for missing pages, clock shifts, crossings, overlapping endpoints, uncertainty gates and saved imagery at different scales.
-4. **Installed 2026-12-26** Android app 1.7 over 1.4. Real archive upgrade evidence stays open and needs a separately authorized local session. Keep signing material private. Continue synthetic work independently.
-5. **Deferred** Deeper analysis until the owner accepts recording quality.
+## Build plan
+
+"Owner" means an explicit yes in chat before that step. "Install" means a new phone build, installed only with the owner's yes.
+
+| # | What and why | Owner files | Acceptance | Needs |
+| --- | --- | --- | --- | --- |
+| 1 | Done in BD-04: copy and restore of all PC data, invalid GPS points held, one Pixel listed once. | portable.py, library.py, Pixel/connect.py | Synthetic tests in the check. | nothing |
+| 2 | Prove the copy on real data. It has only seen synthetic data. | none | An export while the monitor runs, then a restore into an empty data folder on the new PC shows the same trips and devices. | Owner |
+| 3 | Every path that upgrades an old database saves a copy first. Today only the keeper does; Start.cmd and connect.py do not. | library.py, monitor.py, serve.py | A synthetic old database opened without the keeper is saved before any table changes. | none |
+| 4 | Copies that happen without anyone remembering, off this disk. | portable.py, serve.py | A dated verified copy appears on schedule; a failure is visible; nothing is deleted without a rule the owner chose. | Owner picks where and how many |
+| 5 | Held and rejected GPS points can be seen and recovered. Today they sit unreadable on the phone; the PC keeps only the invalid ones, not conflicts. | Pixel/, receiver.py, library.py | Counts are visible and the points can be exported or retried. | Install |
+| 6 | The phone never loses its queue by itself: a damaged outbox.db is kept, not deleted; route recording resumes after Android restarts the service. | Pixel/ | Android evidence for both. | Install |
+| 7 | Replay is complete: late fixes (M2) and live path gaps (M3). | routes.js, signals.js | UI cases in tests/ui/. | none |
+| 8 | Drop the legacy raw-key header now that app 1.7 is installed. | receiver.py | An unsigned request is refused in tests; the phone still shows "PC connected" at the next agreed check. | none to build; Owner for the check |
+| 9 | Keep the server responsive as history grows: history queries off the event loop, more room under the phone body limit, monitor.log rotation while running. | library.py, monitor.py | Synthetic large-history timing; a worst-case batch fits. | none |
+| 10 | A phone view of the dashboard. It has no login, so a forwarded port is open to every app on the phone. | Core: monitor.py, serve.py. Map: dashboard files. | A request without the owner's credential gets nothing. Independent review. | Owner; maybe Install |
+| 11 | Offline geometry and timeline fixtures: missing pages, clock shifts, crossings, overlaps, uncertainty gates, saved imagery at different scales. | tests/ | Cases in the check. | none |
+| 12 | Deeper analysis. Deferred until the owner accepts recording quality. | | | Owner |
 
 ## Release blockers for any phone or PC update
 
-- Closed in source by BD-02: any app could set the link key, and the phone did not authenticate the PC. Pairing and the signed link work on the phone; that an ordinary app is blocked is not proven.
 - Upgrade the PC before the phone. App 1.7 sends nothing to a monitor started before BD-02.
 - Old-monitor rollback after upgrade: old code cannot insert into an upgraded database, so BLE estimates fail (reproduced synthetically). This includes starting the old CAP-3D monitor.
-- Held conflicts and old phone builds: a sender without holdConflicts gets 409 on a conflict, loses the whole heartbeat and stalls its queue, unrelated trips included. The installed phone build has not been checked.
+- Not proven: that an ordinary app is blocked from PairActivity. It rests on the DUMP declaration in android-35 android.jar (signature|privileged|development) and AOSP's Shell manifest requesting it. An app the owner grants DUMP with `adb shell pm grant` could pair.
 
 ## Open for the release gate: never independently reviewed
 
-65e609e and 26cb0fb as whole diffs; gateway.py, identity.py, presence.py and dashboard.js. All of Pixel/ was reviewed at a2328d6 in BD-02.
+65e609e and 26cb0fb as whole diffs; gateway.py, identity.py, presence.py and dashboard.js. All of Pixel/ was reviewed at a2328d6.
 
-## Phone link: unproven and follow-ups (BD-02)
+## Unproven on real hardware
 
-- Proven on the phone 2026-12-26: adb's shell pairs through PairActivity, and 1.7 completes the signed exchange with the new key. Not proven: that ordinary apps cannot start PairActivity (rests on the DUMP declaration in android-35 android.jar, protection signature|privileged|development, and AOSP's Shell manifest requesting it). Source tests cannot show this. An app the owner grants DUMP with `adb shell pm grant` could pair.
-- Done 2026-12-26: pairing key rotated, since apps up to 1.6 sent it to whatever held phone port 18770.
-- BD-03: the keeper restores the 18770 forward on authorized devices that have the receiver. Proven on the phone 2026-12-26: a removed forward came back within 45 s. The phone was also seen to reappear in adb devices with no `adb connect` once, before the keeper ran this code. Unproven: a full wireless-debugging off/on or phone reboot with the keeper running (no `adb connect` or mDNS step was added), and the adb server surviving a keeper stop or kill. An outer job around the keeper could still end that server.
-- BD-03 review notes, not fixed: Windows may resolve `adb` from the checkout root first (as connect.py does); an adb call in flight when the keeper dies has nobody enforcing its timeout; a keeper that cannot join its own job inside a job forbidding breakaway would silently never restore the link.
-- connect.py can list the same Pixel twice and prompt. adb shell swallows piped input, so the answer cannot be piped.
-- A forwarded dashboard port (18769) lets any app on the phone fetch the page and its API key. Now off unless `--phone-dashboard`. The dashboard itself still has no phone authentication.
-- Remove the PC's legacy raw-key header once no app before 1.7 is installed.
-- Hello and upload use separate connections. An app grabbing the port in between would receive one batch, but cannot acknowledge it.
-- Re-pairing while the service runs keeps the old key until Stop and Start.
-- A corrupt outbox.db is deleted by Android's default handler, losing queued points (since 1.5).
-- `am start` can fail with exit 0, so connect.py may report a pairing that did not happen.
-- Route recording does not resume if Android restarts the service.
-- Build.ps1 never clears its class folder.
+- The keeper after a full wireless-debugging off/on or phone reboot (no `adb connect` or mDNS step exists), and the adb server surviving a keeper stop or kill. Needs the owner's yes for phone access.
+- Real archive upgrade evidence. Needs a separately authorized local session.
+- Browser playback.
 
-## Backlog
+## Follow-ups
 
-Follow-ups:
-
-- M1: loadTrip judges completeness by row count. A second late fix could be missed until the next refresh and omitted from an export (not reproduced).
-- M1: signals.js pathLayer draws live mirrored paths without splitting at gaps (untested).
-- One invalid GPS point rejects the whole batch, even with holdConflicts, so the phone would keep retrying it. Untested for unrelated trips.
-- The upgrade is one-way. It takes no backup of its own (only the keeper saves one, and keeps it indefinitely; Start.cmd and connect.py migrate without it). It keeps legacy_positions, which any future per-device deletion must cover.
+- BD-04: a restore stopped by power loss between moves can leave the old database and its -wal in different folders; both are kept. An export needs about three times its size in free space. A killed export or restore can leave a private `.part` or `.restoring-` folder behind. The copy is not encrypted.
+- BD-04: the phone calls every held point a "GPS conflict", invalid ones too.
+- BD-03: Windows may resolve `adb` from the checkout root first (as connect.py does); an adb call in flight when the keeper dies has nobody enforcing its timeout; a keeper that cannot join its own job inside a job forbidding breakaway would silently never restore the link.
+- The upgrade is one-way. It keeps legacy_positions, which any future per-device deletion must cover, as it must rejected_fixes.
 - The upgrade rewrites legacy route start and end times to phone-sequence order. Fixes are all kept.
-- Held GPS points stay on the phone with no way to view, export or retry them.
-- PC Wi-Fi network names are now archived with no expiry. Local, but in backups and device exports.
-- Phone body limit is 24576 bytes against an estimated worst case of 22438. Exceeding it would retry one batch forever.
+- PC Wi-Fi network names are archived with no expiry. Local, but in backups, exports and data copies.
 - History queries group and offset over all of a device's rows on the event loop every 3 seconds.
+- Phone body limit is 24576 bytes against an estimated worst case of 22438. Exceeding it would retry one batch forever.
 - signals.js reads pos.pace, which is no longer sent.
-- monitor.log rotates only when the monitor starts.
-- check.py runs library.py, parts of receiver.py and connect.py, and dashboard tests. airwaves.py and monitor.py are only compiled. Java and the manifest are read as text, never compiled.
+- monitor.log rotates only when the keeper starts the monitor.
+- connect.py: adb shell swallows piped input, so the phone choice cannot be piped. `am start` can fail with exit 0, so it may report a pairing that did not happen.
+- Hello and upload use separate connections. An app grabbing the port in between would receive one batch, but cannot acknowledge it.
+- Re-pairing while the phone service runs keeps the old key until Stop and Start.
+- Build.ps1 never clears its class folder, and its tool paths are fixed to D:\BeaconDeskBuild.
+- check.py runs library.py, portable.py, serve.py, parts of receiver.py and connect.py, and dashboard tests. airwaves.py and monitor.py are only compiled. Java and the manifest are read as text, never compiled.
 
-No BeaconDesk release pipeline or project-specific CI was found. Root CAP-3D viewer and geography pipeline work are outside this queue.
+No BeaconDesk release pipeline or project CI exists.

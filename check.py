@@ -15,7 +15,7 @@ def main():
         for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR"):
             env[key] = scratch
         # Tests read these as synthetic subjects. monitor.py is read as text, never imported.
-        subjects = [root / n for n in ("library.py", "receiver.py", "monitor.py", "serve.py")]
+        subjects = [root / n for n in ("library.py", "receiver.py", "monitor.py", "serve.py", "portable.py")]
         subjects += [root / "Pixel" / n for n in ("connect.py", "AndroidManifest.xml", "Build.ps1")]
         subjects += sorted((root / "Pixel").glob("*.java"))
         for source in [*subjects, *sorted((root / "tests").rglob("test_*.py"))]:
@@ -46,8 +46,10 @@ def main():
 
 
 WORKER = """
-import sys, types, unittest
+import os, sys, types, unittest
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 from types import SimpleNamespace
 
 # Stub the archive's HTTP boundary. Client construction must fail offline.
@@ -63,11 +65,21 @@ http.ClientError = OSError
 http.web = SimpleNamespace(HTTPBadRequest=BadRequest,HTTPConflict=Conflict)
 sys.modules['aiohttp'] = http
 sys.path.insert(0,str(Path.cwd()))
+SCRATCH = Path.cwd().resolve()
+def in_scratch(name):
+    name = os.fsdecode(name)
+    if name.startswith('file:'):
+        parts = urlsplit(name)
+        if parts.netloc:
+            return False
+        name = url2pathname(parts.path)
+    path = Path(name)
+    return path.is_absolute() and path.resolve().is_relative_to(SCRATCH)
 def block(event,args):
     if event.startswith(('socket.', 'subprocess.', 'os.system', 'os.startfile')):
         raise RuntimeError('External access forbidden')
-    if event=='sqlite3.connect' and args[0]!=':memory:':
-        raise RuntimeError('Only in-memory archives allowed')
+    if event=='sqlite3.connect' and args[0]!=':memory:' and not in_scratch(args[0]):
+        raise RuntimeError('Only in-memory or scratch archives allowed')
 sys.addaudithook(block)
 suite = unittest.defaultTestLoader.discover('tests')
 if not suite.countTestCases():

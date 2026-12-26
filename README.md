@@ -4,7 +4,7 @@ A Windows dashboard for revisiting device readings and trips. Pixel GPS records 
 
 ## Start a Director chat
 
-Open this repository at the root. Ask the chat to read [CLAUDE.md](CLAUDE.md), [DIRECTOR.md](DIRECTOR.md) and the [handoff](docs/HANDOFF.md). [Next round](docs/NEXT.md) lists project priorities and file owners.
+Open this repository at the root. Ask the chat to read [CLAUDE.md](CLAUDE.md), [DIRECTOR.md](DIRECTOR.md) and the [handoff](docs/HANDOFF.md). [Next round](docs/NEXT.md) has the current plan and file owners; the [roadmap](docs/ROADMAP.md) has the build plan.
 
 ## Development
 
@@ -14,11 +14,30 @@ Run the offline check from the repository root with Python 3.10+ and Node instal
 python -I -S -B check.py
 ~~~
 
-The check uses a temporary workspace and synthetic data. Windows runtime, browser interaction and Android builds require separate evidence.
+The check uses a temporary workspace and synthetic data; databases are in memory or inside that workspace. Windows runtime, browser interaction and Android builds require separate evidence.
+
+## Bring all data along
+
+~~~sh
+python portable.py export              # new zip in backups/ (Git ignores it)
+python portable.py export E:\          # or a folder or .zip you choose
+python portable.py restore <copy>      # on the other PC
+~~~
+
+The copy is **private** and not encrypted: history with locations and device names, settings including the ntfy alert topic, the saved database snapshots, saved imagery and the vendor list. Export works while the monitor runs. Restore needs it stopped (`python serve.py stop`, and close any monitor window). Restore refuses if history is already there; add `--set-aside` to keep the old files in a `replaced-<time>` folder.
+
+Not in the copy:
+
+- Keys. The new PC makes its own `pixel.key`; pair the phone again.
+- The phone app and its signing key. `connect.py` installs `Pixel/BeaconDesk-Receiver.apk`, so copy that file from the old PC. To build updates that install over the app, also move `receiver-debug.jks` from `%LOCALAPPDATA%\BeaconDesk` yourself. Without it the app must be uninstalled first, which loses points still queued on the phone.
+- GPS points still on the phone. Let it sync before you move.
+- Anything else you put in the repository's `backups/` folder.
+
+The new PC also needs Python 3.10+ with `aiohttp` and `bleak`.
 
 ## Local components
 
-- **Windows** uses monitor.py, receiver.py and library.py. Start.cmd launches the monitor. History, backups, imagery and pairing material belong in the local Windows profile.
+- **Windows** uses monitor.py, receiver.py and library.py. `python serve.py` keeps the monitor running; Start.cmd launches it once. History, backups, imagery and pairing material belong in the local Windows profile.
 - **Phone link** While `python serve.py` runs, it restores the `adb reverse` forward of port 18770 within about 30 s of an authorized device with the receiver appearing on adb. It never forwards the dashboard port, pairs, installs or launches.
 - **Android** source lives in Pixel/. Build.ps1 expects local Android build tools and signing setup. Build locally before using a connection script. Connecting can install and launch the receiver. Every app on the phone can reach a forwarded port, so the phone dashboard is forwarded only with `python Pixel\connect.py --phone-dashboard`.
 - **Dashboard** uses index.html, dashboard.js, signals.js and routes.js. Loading external aerial imagery shares visible tile coordinates with the provider.

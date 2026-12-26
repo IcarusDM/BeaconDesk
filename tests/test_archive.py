@@ -1,4 +1,5 @@
 """Synthetic readings only. The check runner supplies the offline HTTP boundary."""
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -47,6 +48,29 @@ class Archive(unittest.TestCase):
         self.assertEqual(2,self.lib.ingest([changed,two],conflicts=held))
         self.assertEqual([1],held)
         self.assertEqual([1000,2000],[r[1] for r in self.lib.query({"trip":one[0]})])
+
+    def test_an_invalid_point_is_held_and_the_rest_sync(self):
+        bad=[self.point(2,0), self.point(3,1000)[:3]+[91,0,4,-1,-1], self.point(4,1000,"short"),
+             self.point(5,1000)[:5]+[float("nan"),-1,-1], self.point(6,1000)[:5]+[10**30,-1,-1],
+             self.point(7,1000)+[-5]]
+        batch=[self.point(1,1000),*bad,self.point(8,2000)]
+        for _ in range(2):
+            held=[]
+            self.assertEqual(8,self.lib.ingest(batch,conflicts=held))
+            self.assertEqual([2,3,4,5,6,7],held)
+        self.assertEqual([1,8],[r[0] for r in self.lib.query({"trip":"a"*32})])
+        self.assertEqual(2,self.lib.query({"library":True})["routes"][0][4])
+        # The PC keeps what it could not use, so it travels with the history.
+        kept=self.db.execute("SELECT point FROM rejected_fixes").fetchall()
+        self.assertEqual(sorted(json.dumps(p) for p in bad),sorted(r[0] for r in kept))
+
+    def test_a_batch_that_cannot_be_held_is_still_refused(self):
+        with self.assertRaises(web.HTTPBadRequest):
+            self.lib.ingest([self.point(1,0)])
+        for unusable in ("point", [1,2], self.point("2",1000), self.point(0,1000)):
+            with self.assertRaises(web.HTTPBadRequest):
+                self.lib.ingest([self.point(1,0),unusable],conflicts=[])
+        self.assertEqual(0,self.db.execute("SELECT count(*) FROM rejected_fixes").fetchone()[0])
 
     def test_device_snapshot_and_repeated_samples(self):
         self.lib.record("a",observed=5,sample_id="s1",source="PC Wi-Fi",signal=-70)
@@ -144,6 +168,7 @@ UPGRADED = {
     "routes": [(T1,"pixel",5000,4500,3), (T2,"pixel",7000,6500,2),
                (T3,"pixel",8000,8000,1), (EMPTY,"pixel",100,200,0)],
     "trials": TRIALS,
+    "rejected_fixes": [],
 }
 
 

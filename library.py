@@ -62,6 +62,7 @@ class Library:
                 accuracy REAL, speed REAL, heading REAL, PRIMARY KEY(trip,seq)) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS trials(
                 device TEXT PRIMARY KEY, stamp REAL, results TEXT);
+            CREATE TABLE IF NOT EXISTS rejected_fixes(point TEXT PRIMARY KEY, received REAL);
         """)
 
         self.run = uuid.uuid4().hex
@@ -135,6 +136,7 @@ class Library:
         if not points:
             return 0
         ack=0
+        invalid=0
         try:
             with self.transaction():
                 for point in points:
@@ -142,14 +144,25 @@ class Library:
                         raise ValueError
                     trip,seq,stamp,lat,lon,accuracy,speed,heading=point[:8]
                     elapsed=point[8] if len(point)==9 else None
+                    # Without its place in the phone's queue a point cannot be held.
+                    if not (type(seq) is int and ack<seq<2**63):
+                        raise ValueError
                     if not (isinstance(trip,str) and re.fullmatch("[a-f0-9]{32}",trip)
-                            and type(seq) is int and ack<seq<2**63
                             and type(stamp) is int and 0<stamp<2**53
                             and (elapsed is None or type(elapsed) is int and 0<elapsed<2**63)
-                            and all(type(v) in (int,float) and math.isfinite(v)
+                            # Numbers SQLite can store.
+                            and all(type(v) is float and math.isfinite(v) or type(v) is int and -2**63<=v<2**63
                                     for v in (lat,lon,accuracy,speed,heading))
                             and -90<=lat<=90 and -180<=lon<=180 and accuracy>0):
-                        raise ValueError
+                        if conflicts is None:
+                            raise ValueError
+                        # Held on the phone, and kept here as received so it travels with the history.
+                        self.db.execute("INSERT OR IGNORE INTO rejected_fixes VALUES(?,?)",
+                                        (json.dumps(point),time.time()))
+                        conflicts.append(seq)
+                        invalid+=1
+                        ack=seq
+                        continue
                     values=(stamp,lat,lon,accuracy,speed,heading,elapsed)
                     added=self.db.execute("INSERT INTO fixes VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(trip,seq) DO NOTHING",
                                           (trip,seq,*values))
@@ -171,6 +184,8 @@ class Library:
                     ack=seq
         except (TypeError,ValueError,OverflowError):
             raise web.HTTPBadRequest(text="Invalid GPS batch")
+        if invalid:
+            logging.warning("Held %d unreadable GPS points; the other points were saved", invalid)
         return ack
 
     def index_tile(self,z,x,y):

@@ -65,6 +65,36 @@ class Pairing(unittest.TestCase):
         self.assertIn(dashboard, self.run_connect("--phone-dashboard"))
 
 
+class Listing(unittest.TestCase):
+    MDNS = "adb-SYNTH (2)._adb-tls-connect._tcp"
+    IP = "192.0.2.7:5555"
+
+    def phones(self, devices):
+        spec = importlib.util.spec_from_file_location("pixel_connect", PIXEL / "connect.py")
+        connect = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(connect)
+
+        def android(*args, serial=None, timeout=45):
+            if args == ("devices",):
+                return "List of devices attached\n" + "".join(f"{s}\t{state}\n" for s, state, _ in devices)
+            hardware = {s: h for s, _, h in devices}[serial]
+            return hardware if args[-1] == "ro.serialno" else "Pixel 9"
+
+        with patch.object(connect, "android", android):
+            return [serial for serial, _ in connect.phones()]
+
+    def test_one_phone_on_wireless_is_listed_once(self):
+        both = [(self.MDNS, "device", "HW1"), (self.IP, "device", "HW1")]
+        self.assertEqual([self.IP], self.phones(both))
+        self.assertEqual([self.IP], self.phones(both[::-1]))
+        self.assertEqual(["USB1"], self.phones(both + [("USB1", "device", "HW1")]))
+
+    def test_different_or_unidentified_phones_stay_separate(self):
+        self.assertEqual(["A", "B"], self.phones([("A", "device", "HW1"), ("B", "device", "HW2")]))
+        self.assertEqual(["A", "B"], self.phones([("A", "device", ""), ("B", "device", "")]))
+        self.assertEqual([], self.phones([("A", "offline", "HW1"), ("B", "unauthorized", "HW2")]))
+
+
 class Components(unittest.TestCase):
     def test_only_launcher_and_shell_guarded_pairing_are_exported(self):
         app = ET.parse(PIXEL / "AndroidManifest.xml").getroot().find("application")
