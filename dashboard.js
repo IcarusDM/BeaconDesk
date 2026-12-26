@@ -168,10 +168,10 @@ el('accuracyForm').onsubmit=e=>{
 }
 const narrow=matchMedia('(max-width: 760px)')
 function openView(tab){
-  if(!['live','devices','signals','pixel','routes','history','settings'].includes(tab))tab='live'
+  if(!['live','radar','devices','signals','pixel','routes','history','settings'].includes(tab))tab='live'
   document.body.dataset.view=tab
   for(const section of document.querySelectorAll('main>section')){
-    section.hidden=section.id!==(tab==='devices'?'live':tab)
+    section.hidden=section.id!==({devices:'live',radar:'radarView'}[tab]||tab)
   }
   for(const button of document.querySelectorAll('nav button')){
     const current=button.dataset.tab===(tab==='devices'&&!narrow.matches?'live':tab)
@@ -179,6 +179,7 @@ function openView(tab){
     button.setAttribute('aria-current',current?'page':'false')
   }
   routeView(tab)
+  radarView(tab)
   if(tab==='signals'&&data)showRadios()
   window.scrollTo(0,0)
   if(tab==='devices'&&!narrow.matches)el('inventoryPanel').scrollIntoView()

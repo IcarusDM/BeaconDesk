@@ -30,7 +30,7 @@
 #flightPlot a{color:#66e5ca}
 .course{display:inline-block;font-size:26px;color:#ffc183}
 @media(max-width:760px){
-  .bar nav{grid-template-columns:1.05fr .8fr .76fr 1fr .99fr 1fr}
+  .bar nav{grid-template-columns:repeat(4,minmax(0,1fr))}
   .bar nav button{font-size:clamp(10px,2.85vw,13px);padding:0}
   #radioTotals{grid-template-columns:repeat(2,1fr)}
   .rfEntry{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;font-size:13px}

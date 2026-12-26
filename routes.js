@@ -6,7 +6,6 @@ function routeView(tab){
 function routeLibrary(){
   const canvas=el('routeCanvas'), cursor=el('cursor'), list=el('routeList'), devices=el('recordedDevice')
   let active=false, busy=false, selectedTrip='', points=[], playback, frame, showZone=true, imagery=false
-  const tiles=new Map()
   const date=t=>new Date(t).toLocaleString()
   function split(a,b){
     if(!a || !b || b[0]!==a[0]+1 || a[4]>60 || b[4]>60)return true
@@ -247,59 +246,10 @@ function routeLibrary(){
     cancelAnimationFrame(frame)
     if(active)frame=requestAnimationFrame(paint)
   }
-  let viewport='', generation=0
-  function loadTile(tile,savedOnly=false){
-    const key=tile.join('/')
-    if(tiles.has(key))return
-    tiles.set(key,null)
-    fetch('/api',{method:'POST',headers:{'X-Key':token,'Content-Type':'application/json'},
-      body:JSON.stringify({tile,savedOnly})})
-      .then(r=>{if(!r.ok)throw Error();return r.blob()})
-      .then(blob=>createImageBitmap(blob))
-      .then(image=>{tiles.set(key,image);draw()})
-      .catch(()=>{tiles.set(key,false);draw()})
-  }
+  const layer=tileLayer(draw)
   function background(ctx,width,height,scale,ox,oy){
     if(!imagery||!points.length)return
-    const z=Math.max(2,Math.min(16,Math.round(Math.log2(scale/256))))
-    const size=scale/2**z, visible=[]
-    for(let x=Math.max(0,Math.floor(-ox/size));x<Math.min(2**z,(width-ox)/size);x++){
-      for(let y=Math.max(0,Math.floor(-oy/size));y<Math.min(2**z,(height-oy)/size);y++){
-        visible.push([z,x,y])
-      }
-    }
-    const key=JSON.stringify(visible)
-    if(viewport!==key){
-      viewport=key
-      const version=++generation
-      for(let i=0;i<visible.length;i+=128){
-        request({savedTiles:visible.slice(i,i+128)}).then(saved=>{
-          if(version===generation)for(const tile of saved)loadTile(tile,true)
-        }).catch(()=>{if(version===generation)viewport=''})
-      }
-    }
-    for(const tile of visible)loadTile(tile)
-    // Paint cached parents first, then cached detail. Limit browser memory independently of disk.
-    const layers=[]
-    for(const [id,image] of tiles){
-      if(!image)continue
-      const [level,x,y]=id.split('/').map(Number), span=scale/2**level
-      const left=ox+x*span, top=oy+y*span
-      if(left<width&&top<height&&left+span>0&&top+span>0)layers.push({level,left,top,span,image,id})
-    }
-    for(const {left,top,span,image,id} of layers.sort((a,b)=>a.level-b.level)){
-      ctx.drawImage(image,left,top,span+.5,span+.5)
-      tiles.delete(id)
-      tiles.set(id,image)
-    }
-    for(const [id,image] of tiles){
-      if(tiles.size<=256)break
-      if(image!==null && !layers.some(r=>r.id===id)){
-        if(image)image.close()
-        tiles.delete(id)
-      }
-    }
-    const missing=visible.some(tile=>tiles.get(tile.join('/'))===false)
+    const missing=layer.paint(ctx,width,height,scale,ox,oy)
     el('mapCredit').textContent='USGS The National Map / local imagery'+(missing?' / Some areas have limited coverage':'')
   }
   const timeline=el('routeTimeline')
@@ -448,10 +398,8 @@ function routeLibrary(){
   el('zone').onclick=()=>{showZone=!showZone;el('zone').textContent=showZone?'Hide zone':'Show zone';draw()}
   el('aerial').onclick=()=>{
     imagery=!imagery
-    viewport=''
-    generation++
+    layer.reset()
     el('aerial').textContent=imagery?'Grid only':'Load US imagery'
-    for(const [k,v] of tiles)if(v===false)tiles.delete(k)
     if(!imagery)el('mapCredit').textContent='USGS · loading imagery shares visible tile coordinates with The National Map.'
     draw()
   }
@@ -504,4 +452,68 @@ function routeLibrary(){
     refresh()
     timer=setInterval(refresh,3000)
   }
+}
+// Aerial tiles come through the local server, which keeps them on this PC. Callers paint only after opt-in.
+function tileLayer(redraw){
+  const tiles=new Map()
+  let viewport='', generation=0
+  function loadTile(tile,savedOnly=false){
+    const key=tile.join('/')
+    if(tiles.has(key))return
+    tiles.set(key,null)
+    fetch('/api',{method:'POST',headers:{'X-Key':token,'Content-Type':'application/json'},
+      body:JSON.stringify({tile,savedOnly})})
+      .then(r=>{if(!r.ok)throw Error();return r.blob()})
+      .then(blob=>createImageBitmap(blob))
+      .then(image=>{tiles.set(key,image);redraw()})
+      .catch(()=>{tiles.set(key,false);redraw()})
+  }
+  // Returns true when part of the view has no imagery.
+  function paint(ctx,width,height,scale,ox,oy){
+    const z=Math.max(2,Math.min(16,Math.round(Math.log2(scale/256))))
+    const size=scale/2**z, visible=[]
+    for(let x=Math.max(0,Math.floor(-ox/size));x<Math.min(2**z,(width-ox)/size);x++){
+      for(let y=Math.max(0,Math.floor(-oy/size));y<Math.min(2**z,(height-oy)/size);y++){
+        visible.push([z,x,y])
+      }
+    }
+    const key=JSON.stringify(visible)
+    if(viewport!==key){
+      viewport=key
+      const version=++generation
+      for(let i=0;i<visible.length;i+=128){
+        request({savedTiles:visible.slice(i,i+128)}).then(saved=>{
+          if(version===generation)for(const tile of saved)loadTile(tile,true)
+        }).catch(()=>{if(version===generation)viewport=''})
+      }
+    }
+    for(const tile of visible)loadTile(tile)
+    // Paint cached parents first, then cached detail. Limit browser memory independently of disk.
+    const layers=[]
+    for(const [id,image] of tiles){
+      if(!image)continue
+      const [level,x,y]=id.split('/').map(Number), span=scale/2**level
+      const left=ox+x*span, top=oy+y*span
+      if(left<width&&top<height&&left+span>0&&top+span>0)layers.push({level,left,top,span,image,id})
+    }
+    for(const {left,top,span,image,id} of layers.sort((a,b)=>a.level-b.level)){
+      ctx.drawImage(image,left,top,span+.5,span+.5)
+      tiles.delete(id)
+      tiles.set(id,image)
+    }
+    for(const [id,image] of tiles){
+      if(tiles.size<=256)break
+      if(image!==null && !layers.some(r=>r.id===id)){
+        if(image)image.close()
+        tiles.delete(id)
+      }
+    }
+    return visible.some(tile=>tiles.get(tile.join('/'))===false)
+  }
+  function reset(){
+    viewport=''
+    generation++
+    for(const [k,v] of tiles)if(v===false)tiles.delete(k)
+  }
+  return {paint,reset}
 }
