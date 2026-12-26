@@ -17,6 +17,7 @@ from aiohttp import web
 
 from collectors import Collectors, PixelRadio
 from inventory import Inventory
+from library import imagery_allowed
 from receiver import Receiver
 from serve import DATA, PORT, ROOT, URL
 
@@ -154,6 +155,9 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
     pixel.place = measured
 
     async def imagery(request):
+        # Before the cache is looked at, so saved and unsaved tiles answer alike.
+        if not imagery_allowed(request.headers, URL):
+            raise web.HTTPForbidden()
         tile = [int(request.match_info[k]) for k in ("z", "x", "y")]
         return await store.imagery(tile, saved_only=request.query.get("cached") == "1")
 
