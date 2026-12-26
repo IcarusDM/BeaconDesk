@@ -15,7 +15,7 @@ def main():
         for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR"):
             env[key] = scratch
         # Tests read these as synthetic subjects. monitor.py is read as text, never imported.
-        subjects = [root / n for n in ("library.py", "receiver.py", "monitor.py", "serve.py", "portable.py", "airwaves.py", "locate.py")]
+        subjects = [root / n for n in ("library.py", "receiver.py", "monitor.py", "serve.py", "portable.py", "airwaves.py", "locate.py", "radar.py")]
         subjects += [root / "Pixel" / n for n in ("connect.py", "AndroidManifest.xml", "Build.ps1")]
         subjects += sorted((root / "Pixel").glob("*.java"))
         for source in [*subjects, *sorted((root / "tests").rglob("test_*.py"))]:

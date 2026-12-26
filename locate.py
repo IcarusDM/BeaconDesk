@@ -6,10 +6,14 @@ Signal strength never gives an exact position or a direction. A result is a
 rough centre with an uncertainty radius, or a refusal with its reason. The
 output shows where the owner has walked and what is nearby: keep it private.
 
+A device that moved between visits, gives the same strength everywhere or was
+only passed on one side is refused. A hotspot heard only by the phone has no
+name to go by: it is estimated only if it stayed put on every visit.
+
 Only Pixel Wi-Fi readings are placed, against the Pixel GPS fix taken at the
 same time since boot. The PC does not move, so its readings place nothing.
-Only access points with a manufacturer-assigned address that agree across
-separate visits are estimated. Nothing that moves, and nobody's movements.
+Only access points with a manufacturer-assigned address whose separate visits
+each point to the same area are estimated. Nobody's movements.
 """
 from bisect import bisect_left
 from contextlib import closing
@@ -25,16 +29,21 @@ LABEL = "Rough area estimate from signal strength, not an exact position"
 JOIN_MS = 3000          # reading to fix, on the phone's time since boot
 WALL_MS = 30000         # phone clock to GPS time; rejects a match from another boot
 MAX_ACCURACY = 25       # metres
-VISIT_GAP_MS = 600000
+VISIT_GAP_MS = 1800000
 CELL = 5                # metres: standing still must not count many times
 MIN_CELLS = 8           # per emitter
 MIN_VISIT_CELLS = 4
 MIN_EXTENT = 25         # metres between the farthest positions
 MIN_WIDTH = 8           # metres of spread across the walk's narrow axis
 MARGIN = 80             # metres searched around the walk
-MAX_RMS = 8.5           # dB
+MAX_RMS = 7             # dB
 MAX_VISIT_BIAS = 5      # dB
-MIN_RADIUS, MAX_RADIUS = 15, 75
+AGREE = 15              # metres between the areas of separate visits
+MIN_SPREAD = 4          # dB: strength must change with position
+MIN_EXPLAINED = 0.5     # share of that change which distance has to explain
+MAX_CELLS = 150         # bounds the work per emitter
+MIN_RADIUS, MAX_RADIUS = 25, 75
+ROUNDING = 7            # metres lost by giving four decimal places
 # Names that usually travel with someone, whatever their address says.
 MOBILE = re.compile(r"iphone|ipad|pixel|galaxy|android|phone|hotspot|mi-?fi|jetpack|\bcar\b|^direct-|dashcam|gopro|drone", re.I)
 
@@ -126,37 +135,21 @@ def geometry(cells):
         raise Refused("The positions are nearly one line, so a mirrored area would fit as well.")
 
 
-def solve(cells):
-    """(centre x, centre y, radius) in metres."""
-    if len(cells) < MIN_CELLS:
-        raise Refused("Too few readings from different places.")
-    visits = {}
-    for c in cells:
-        visits[c[0]] = visits.get(c[0], 0) + 1
-    if sum(count >= MIN_VISIT_CELLS for count in visits.values()) < 2:
-        raise Refused("A second visit at another time is needed to show that it stays put.")
+def area(cells):
+    """(centre x, centre y, 95% reach, squared error) from one set of places."""
     geometry(cells)
     left, right = min(c[1] for c in cells) - MARGIN, max(c[1] for c in cells) + MARGIN
     low, high = min(c[2] for c in cells) - MARGIN, max(c[2] for c in cells) + MARGIN
     if max(right - left, high - low) > 1000:
         raise Refused("It was heard over too wide an area to be one fixed access point.")
-    step = max(3.0, max(right - left, high - low) / 70)
+    step = max(3.0, max(right - left, high - low) / 60)
     columns, rows = int((right - left) / step) + 1, int((high - low) / step) + 1
     grid = [(left + i * step, low + j * step, i in (0, columns - 1) or j in (0, rows - 1))
             for i in range(columns) for j in range(rows)]
     errors = [fit(cells, x, y)[0] for x, y, _ in grid]
     least = min(errors)
-    x, y, _ = grid[errors.index(least)]
-    _, power, slope = fit(cells, x, y)
-    misses = [(c[0], c[3] - power + slope * 10 * math.log10(max(1.0, math.hypot(c[1] - x, c[2] - y))))
-              for c in cells]
-    rms = math.sqrt(least / len(cells))
-    biased = any(abs(sum(m for v, m in misses if v == visit) / count) > MAX_VISIT_BIAS
-                 for visit, count in visits.items() if count >= MIN_VISIT_CELLS)
-    if rms > MAX_RMS or biased:
-        raise Refused("The signals disagree: it may have moved, or walls distort them too much.")
     # Every place weighed by how well it explains the readings, allowing at least 6 dB of noise.
-    variance = max(6.0, rms) ** 2
+    variance = max(36.0, least / len(cells))
     weights = [math.exp((least - e) / (2 * variance)) for e in errors]
     total = sum(weights)
     if sum(w for w, g in zip(weights, grid) if g[2]) / total > 0.01:
@@ -168,7 +161,46 @@ def solve(cells):
         covered, reach = covered + weight, distance
         if covered >= 0.95 * total:
             break
-    radius = max(MIN_RADIUS, 5 * math.ceil(math.hypot(reach, median(c[4] for c in cells)) / 5))
+    return cx, cy, reach, least
+
+
+def solve(cells):
+    """(centre x, centre y, radius) in metres."""
+    if len(cells) < MIN_CELLS:
+        raise Refused("Too few readings from different places.")
+    cells = cells[::math.ceil(len(cells) / MAX_CELLS)]
+    visits = {}
+    for c in cells:
+        visits.setdefault(c[0], []).append(c)
+    full = [part for part in visits.values() if len(part) >= MIN_CELLS]
+    if len(full) < 2:
+        raise Refused("A second visit at another time is needed to show that it stays put.")
+    mean = sum(c[3] for c in cells) / len(cells)
+    flat = sum((c[3] - mean) ** 2 for c in cells)
+    if math.sqrt(flat / len(cells)) < MIN_SPREAD:
+        raise Refused("The signal hardly changes with position, as when it travels with the phone.")
+    cx, cy, reach, least = area(cells)
+    # Each visit has to reach the same answer alone, or it may have moved.
+    for part in full[-3:]:
+        try:
+            x, y, _, _ = area(part)
+        except Refused:
+            raise Refused("A visit on its own cannot place it, so it cannot be shown to stay put.")
+        if math.hypot(x - cx, y - cy) > AGREE:
+            raise Refused("The visits disagree on where it is: it may have moved.")
+    _, power, slope = fit(cells, cx, cy)
+    misses = [(c[0], c[3] - power + slope * 10 * math.log10(max(1.0, math.hypot(c[1] - cx, c[2] - cy))))
+              for c in cells]
+    biased = any(abs(sum(m for v, m in misses if v == visit) / len(part)) > MAX_VISIT_BIAS
+                 for visit, part in visits.items() if len(part) >= MIN_VISIT_CELLS)
+    if math.sqrt(least / len(cells)) > MAX_RMS or biased:
+        raise Refused("The signals disagree: it may have moved, or walls distort them too much.")
+    if least > (1 - MIN_EXPLAINED) * flat:
+        raise Refused("Distance does not explain the signal, so it may move or travel with the phone.")
+    bearings = sorted(math.atan2(c[2] - cy, c[1] - cx) for c in cells)
+    if max(b - a for a, b in zip(bearings, bearings[1:] + [bearings[0] + 2 * math.pi])) >= math.pi:
+        raise Refused("The walk did not go around it, so the far side is unknown.")
+    radius = max(MIN_RADIUS, 5 * math.ceil((math.hypot(reach, median(c[4] for c in cells)) + ROUNDING) / 5))
     if radius > MAX_RADIUS:
         raise Refused("The area is too uncertain to be useful.")
     return cx, cy, radius

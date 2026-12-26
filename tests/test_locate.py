@@ -73,7 +73,7 @@ class Estimates(unittest.TestCase):
             row = only(*survey(walk(tour(), (8, -5), seed=seed), walk(tour(), (8, -5), 1, seed=seed)))
             self.assertEqual("estimate", row["status"], row)
             self.assertIn("not an exact position", row["label"])
-            self.assertGreaterEqual(row["radiusMetres"], 15)
+            self.assertGreaterEqual(row["radiusMetres"], 25)
             self.assertLessEqual(math.dist(metres(row["lat"], row["lon"]), (8, -5)), row["radiusMetres"])
             self.assertEqual(round(row["lat"], 4), row["lat"])
 
@@ -85,7 +85,33 @@ class Estimates(unittest.TestCase):
         self.refused("line", *survey(walk(path, (0, 20)), walk(path, (0, 20), 1)))
 
     def test_emitter_moved_between_visits_is_refused(self):
-        self.refused("disagree", *survey(walk(tour(), (-25, -25)), walk(tour(), (25, 25), 1)))
+        self.refused("", *survey(walk(tour(), (-25, -25)), walk(tour(), (25, 25), 1)))
+
+    def test_modest_moves_between_visits_are_refused(self):
+        for shift in (30, 50):
+            for seed in range(8):
+                row = only(*survey(walk(tour(), (-shift / 2, 0), seed=seed),
+                                   walk(tour(), (shift / 2, 0), 1, seed=seed)))
+                self.assertEqual("refused", row["status"], (shift, seed, row))
+
+    def test_wandering_emitter_is_refused(self):
+        for seed in range(8):
+            rng = random.Random(seed)
+            spots = [(rng.uniform(-30, 30), rng.uniform(-30, 30)) for _ in range(500)]
+            row = only(*survey(walk(tour(), lambda i: spots[i], seed=seed),
+                               walk(tour(), lambda i: spots[i + 200], 1, seed=seed)))
+            self.assertEqual("refused", row["status"], (seed, row))
+
+    def test_emitter_carried_around_a_square_is_refused(self):
+        for noise_free in (-55,):
+            row = only(*survey(walk(loop(40), rssi=noise_free), walk(loop(40), visit=1, rssi=noise_free)))
+            self.assertEqual("refused", row["status"], row)
+
+    def test_passing_on_one_side_is_refused(self):
+        lane = [(x, y) for y in (-30, -10) for x in range(-40, 40, 3)]
+        for seed in range(5):
+            row = only(*survey(walk(lane, (0, 20), seed=seed), walk(lane, (0, 20), 1, seed=seed)))
+            self.assertEqual("refused", row["status"], (seed, row))
 
     def test_carried_emitter_is_refused(self):
         row = only(*survey(walk(tour(), rssi=-55), walk(tour(), visit=1, rssi=-55)))
@@ -124,7 +150,9 @@ class Estimates(unittest.TestCase):
             return [dict(r, **fields) for r in readings]
         self.refused("randomized", fixes, changed(localAddress=True))
         self.refused("not recorded", fixes, [{k: v for k, v in r.items() if k != "localAddress"} for r in readings])
-        self.refused("hotspot", fixes, changed(name="Sample's iPhone"))
+        # The phone reports no names, so only the PC's reading can carry one.
+        named = dict(readings[0], source="PC Wi-Fi", name="Sample's iPhone")
+        self.refused("hotspot", fixes, readings + [named])
         self.refused("Bluetooth", fixes, changed(source="Pixel BLE"))
         self.refused("fixed receiver", fixes, changed(source="PC Wi-Fi"))
         self.assertEqual([], locate.estimate(fixes, changed(source="Wi-Fi")))

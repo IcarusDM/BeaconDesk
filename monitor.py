@@ -5,6 +5,7 @@ from bleak import BleakScanner
 import identity
 import gateway
 import airwaves
+import radar
 import hmac
 import struct
 from receiver import Receiver
@@ -18,6 +19,7 @@ db=sqlite3.connect(root/"history.db", isolation_level=None, timeout=10)
 db.execute("PRAGMA journal_mode=WAL")
 db.execute("PRAGMA synchronous=FULL")
 library=Library(db,root)
+sky=radar.Radar(root/"history.db")
 db.executescript("""
 CREATE TABLE IF NOT EXISTS events(t INTEGER,id TEXT,event TEXT,rssi INTEGER);
 CREATE TABLE IF NOT EXISTS config(data TEXT);
@@ -379,6 +381,14 @@ async def page(req):
 async def api(req):
     if req.headers.get("X-Key")!=key: raise web.HTTPForbidden()
     p=await req.json()
+    if "setHome" in p:
+        try: cfg["home"]=radar.home_value(p["setHome"])
+        except ValueError as error: raise web.HTTPBadRequest(text=str(error))
+        save()
+        return web.json_response(dict(home=cfg["home"]),headers={"Cache-Control":"no-store"})
+    if p.get("radar"):
+        live=radar.live_entries(time.time(),time.monotonic(),devices,wifi,tracks,radio_log,remote_id)
+        return web.json_response(sky.reply(cfg.get("home"),live,radio_log.air,cfg["known"],cfg["aliases"]),headers={"Cache-Control":"no-store"})
     archived=library.query(p)
     if archived is not None:
         return web.json_response(archived,headers={"Cache-Control":"no-store"})
