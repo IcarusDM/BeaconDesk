@@ -26,7 +26,7 @@ Separate visits yield independent estimates. The ordinary area combines the reta
 
 ## Fixed PC receiver
 
-The server locates itself with Windows Location at start and every 30 minutes, and shows that point with its error ring. A Windows fix worse than 35 m is shown only: it joins no fit and is not sent to the phone. Its own adapter addresses are labelled Server (this PC) in the inventory and map.
+The server locates itself with Windows Location at start and every 30 minutes, and shows that point with its error ring. A Windows fix worse than 35 m is shown only: it joins no fit and is not sent to the phone. Its own adapter addresses are labelled Server (this PC) in the inventory and map. A later Windows fix within 35 m of the one held, or within its own error if larger, leaves the point exactly where it was, so jitter does not restart the walking guide. A fix with under half the held error, or the first of 35 m or better after a rougher one, replaces it anyway; a restart starts from the first new fix.
 
 In Pixel 1.10, **Set server location here** listens to Android's fused location for 15 seconds while the phone is held beside the PC, averages the best fixes and sends the result in a signed upload. The server saves it with its error, only when that is 35 m or better, and it replaces any earlier point.
 

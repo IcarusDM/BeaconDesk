@@ -191,10 +191,10 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
         while True:
             spot = await server.location()
             if spot:
-                found["spot"] = spot
+                found["spot"] = server.settle(found.get("spot"), spot)
                 # A point placed by hand always wins over Windows.
                 if not atlas.read_anchor(anchor_file):
-                    pixel.home = spot
+                    pixel.home = found["spot"]
                     async with map_lock:
                         map_cache.clear()
             await asyncio.sleep(1800)
