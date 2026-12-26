@@ -22,4 +22,6 @@ The project is LemonSPY/BeaconDesk (private). Start at the repository root.
 
 ## Next action
 
+R12 is done: D3 (790e903), F8 (56b0441) and F13 (2e5eb26) merged; see [LOG](LOG.md). Question 5 now also covers these; their Python applies at the next monitor start and the D3 keeper wait after a keeper restart. Still open from F13: a held fix can outlast a real move, and is lost at a monitor start. New small follow-ups: F15 to F18. R12 scores are not yet in the SCORECARD.
+
 R11 is done: F4 and F7 (9092cea) and F5 (cd7cbd3) merged; see [LOG](LOG.md). Their Python, and W1 and F9 from R10, apply at the next monitor start (question 5; D1's keeper part also needs a keeper restart, so ask for both). Finding 2 of R7 (question 4) is still open. Small follow-ups are F11 to F14 in [ROADMAP](ROADMAP.md). The Map & dashboard lead's own list of minor open items was not handed to Core and is still to be added.

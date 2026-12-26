@@ -46,15 +46,17 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | F6 | proposed | Findings 6, 7, 9, 10. | Core | phone parts: owner |
 | F7 | integrated | Finding 8, clicked PC position. | Map | nothing |
 | S3 | integrated | The check refuses to load `wlanapi` (raise on the `ctypes.dlopen` event for that name only). | Core | nothing |
-| F8 | doing | Vendor list bugs in `identity.py` and the last-device status bug in `gateway.py`, plus the minor R7 test gaps. | Core | nothing |
+| F8 | integrated | Vendor list bugs in `identity.py` and the last-device status bug in `gateway.py`, plus the minor R7 test gaps. | Core | nothing |
 | W1 | integrated | Limit how often PC Bluetooth readings are stored per device (G3 finding 1). Suggested first in the next round. | Core | nothing; measuring real growth: owner |
 | F9 | integrated | Cached phone readings counted twice; repeated router traceback (G3 findings 4, 5). | Core | nothing |
 | G4 | proposed | Decide which features the rebuild removed should return (G3 finding 3). | Director | owner |
-| D3 | doing | Limit the keeper's wait on a stalled pre-upgrade copy; take a fresh copy if older code ran between a cut-off upgrade and its retry. | Core | nothing |
+| D3 | integrated | Limit the keeper's wait on a stalled pre-upgrade copy; take a fresh copy if older code ran between a cut-off upgrade and its retry. | Core | nothing |
 | F10 | proposed | The phone's "Cached signal only" cell fallback is stored on every report (R10). | Core | phone parts: owner |
 | F11 | proposed | The first map load after a start is still about 13 s; a full solver cache would add about 67 MB (measured on made-up entries). | Map | nothing |
 | F12 | proposed | Clicked position, screen (R11 review): the hint does not mention the 35 m limit, so a zoomed-out click can replace a good point with one that estimates leave out; "Use automatic location" deletes the saved point with no confirmation or undo. | Map | nothing |
-| F13 | doing | Home point, server (R11 review): no test of the 35 m gate to the phone or of the clear path; a huge integer `accuracy` gives a 500, not a 400; a good held fix can outlast a real move while later fixes are rough; the held fix is lost at a monitor start. | Core | nothing |
+| F13 | integrated | Home point, server (R11 review): no test of the 35 m gate to the phone or of the clear path; a huge integer `accuracy` gives a 500, not a 400; a good held fix can outlast a real move while later fixes are rough; the held fix is lost at a monitor start. | Core | nothing |
 | F14 | proposed | The phone never clears a stored home point, so its guide stays on it when the server stops sending one (R11 review). | Core | phone parts: owner |
 | F15 | proposed | No test would catch `accuracy` or the time-usable flag being dropped from the F4 solver cache key (Map lead). | Map | nothing |
 | F16 | proposed | No test would notice the "Use automatic location" button missing from `index.html` (Map lead). | Map | nothing |
+| F17 | proposed | R12 review, minor: `parse_location` does not catch `OverflowError`, so a huge number from Windows Location would end the `locate` task. | Core | nothing |
+| F18 | proposed | R12 review, minor: a good vendor download is dropped if it cannot be written; the "incomplete local copy" status is shown nowhere; the 10,000-entry and final-newline rules are unchecked against the real list. | Core | checking the real list: owner |

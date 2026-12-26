@@ -187,3 +187,14 @@ Covered: the changed Python, new dashboard files, changed tests, deleted `presen
 - Python applies at the next monitor start; the screen files are live now. Until then a click's accuracy is dropped and the point counts as 4 m, also after the restart.
 - Left over, minor: F11 to F14 in ROADMAP. "So jitter does not restart the walking guide" in MAP.md is broader than the code: a monitor start or a single fix more than 35 m off can still restart it.
 - Not tested: real Windows Location jitter, so whether 35 m is the right threshold; real browser; running server; `monitor.py` as a whole (only `place()` and `locate()` are compiled and run); phone and Java; cache speed or memory on real survey volumes; `tests/smoke.py`.
+
+## R12 Core, D3, F8 and F13 (2026-12-26)
+
+- Base a47a027. D3 bf382e8 (merged 790e903), F8 f315f4a (merged 56b0441), F13 8562c8a (written by the Core lead, merged 2e5eb26). One independent reviewer approved all three. Check: 218 Python tests and the dashboard checks passed on a detached merge (reviewer) and on 2e5eb26.
+- D3: the copy before an upgrade reports progress, and the keeper stops waiting after 300 s without any. A retried upgrade keeps the first copy and saves the current database to `history.before-upgrade.retry.db` (also in `portable.py` export and restore). A later start that finds the upgrade complete clears the mark. Failed first: 14 failures of 206.
+- D3 left over, minor: a newer upgrade cut off, then an older version that upgrades and finishes, lets the next newer upgrade replace the original copy (rows are kept, the original layout is not); an old retry file stays after a later upgrade; a final flush over 300 s would be killed and repeated; a retry needs room for one more copy.
+- F8: a vendor list is saved only if it ends with a newline and has at least 10,000 entries; a cut-off cached one is fetched again and used meanwhile; one odd line is skipped; cut downloads are caught; a later table no longer changes the last router device. `airwaves.py` unchanged: 5000 MHz as channel 0 left as is (standard not checked). Failed first: 10 failures, 2 errors.
+- F13: a number too big for a float is refused (400 from a click, not placed from the phone, ignored in `anchor.json`) through `server.anchor_or_none`; the validators in `atlas.py` (Map's) are unchanged. Failed first: 8 errors of 202. The 35 m gate and clear-path tests are new coverage; on a broken copy both failed.
+- F13 still open: a good held fix can outlast a real move while later fixes are rough, and the held fix is lost at a monitor start.
+- Python applies at the next monitor start; the keeper's new wait only after a keeper restart (owner).
+- Not tested: real or large database, copy and flush time, full disk, real keeper and monitor, running server, real vendor list and router page, Windows Location, phone, radios, `tests/smoke.py`, Java.
