@@ -7,7 +7,7 @@
 A monitor that is already running (started some other way) is watched, never
 killed; if it goes away the keeper starts this checkout's monitor. The monitor
 itself saves a copy before it upgrades an older history database (library.py),
-and is not counted as hung while that copy is being written.
+and is not counted as hung while that copy is still advancing.
 With run --restore-link the keeper also restores the phone's link: see restore_phone_link.
 Leave automatic phone linking off when another build is using the Pixel.
 """
@@ -33,6 +33,8 @@ DATA = Path(os.environ.get("LOCALAPPDATA", ROOT)) / "BeaconDesk-dev"
 SECRET = re.compile(r"TOKEN|SECRET|PASSW|CREDENTIAL|API_?KEY|ANTHROPIC|OPENAI|CLAUDE|^GH_|^GITHUB_", re.I)
 LINK, PACKAGE, LINK_S, ADB_TIMEOUT_S = "tcp:18770", "local.beacondesk.receiver", 30, 20
 GRACE_S, CHECK_S, MISSES, HEALTHY_S, MAX_WAIT_S, LOG_MAX = 30, 5, 3, 60, 60, 5_000_000
+# Longest a database copy may go without advancing. Its last step flushes the whole file.
+STALL_S = 300
 
 
 def say(text):
@@ -57,7 +59,8 @@ def copying(started):
     """True while the monitor started at this time is copying the database before an upgrade."""
     try:
         # An older file is left from an earlier run and says nothing about this one.
-        return (DATA / "history.before-upgrade.pending").stat().st_mtime >= started
+        advanced = (DATA / "history.before-upgrade.pending").stat().st_mtime
+        return advanced >= started and time.time() - advanced < STALL_S
     except OSError:
         return False
 

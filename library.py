@@ -1,10 +1,11 @@
 """Local history, GPS journal and rotating SQLite snapshots."""
 import asyncio
 import uuid
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 import json
 import logging
 import math
+import os
 import re
 import sqlite3
 import time
@@ -48,25 +49,43 @@ def save_before_upgrade(db, root):
     """Copy an older history database before any of its schema changes.
 
     Raises if the copy cannot be saved, so that the upgrade does not happen.
-    A new or up-to-date database is left alone, and so is an earlier copy.
+    A new or up-to-date database is left alone, and so are earlier copies.
 
     Once saved, the database is marked (user_version) with the shape it is being
-    upgraded to. A start after a cut-off upgrade then keeps that copy instead of
-    replacing it with a half-upgraded one.
+    upgraded to, until a later start finds that shape complete. A mark found on
+    an incomplete database means an upgrade was cut off, or was not seen to
+    finish: the copy of the original is kept, and the database as it is now,
+    which may hold newer rows, goes to a second file that each retry replaces.
+
+    The keeper (serve.py) takes the pending file's time as the sign of progress.
     """
     tables = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone()
-    if not tables or all(set(columns.split()) <= {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
-                         for table, columns in CURRENT.items()):
+    if not tables:
+        return
+    shape = zlib.crc32(repr(sorted(CURRENT.items())).encode()) & 0x7FFFFFFF  # fits user_version
+    mark = db.execute("PRAGMA user_version").fetchone()[0]
+    if all(set(columns.split()) <= {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+           for table, columns in CURRENT.items()):
+        if mark == shape:  # finished. Another shape's mark is not ours to clear.
+            db.execute("PRAGMA user_version=0")
         return
     target = root / "history.before-upgrade.db"
-    shape = zlib.crc32(repr(sorted(CURRENT.items())).encode()) & 0x7FFFFFFF  # fits user_version
-    if target.is_file() and db.execute("PRAGMA user_version").fetchone()[0] == shape:
-        return
-    pending = target.with_suffix(".pending")
+    if mark and target.is_file():
+        target = root / "history.before-upgrade.retry.db"
+    pending = root / "history.before-upgrade.pending"
     pending.unlink(missing_ok=True)  # cut off last time
+    copied = 0
+
+    def advanced(status, remaining, total):
+        nonlocal copied
+        if total - remaining > copied:  # also called, without new pages, while SQLite is busy
+            copied = total - remaining
+            with suppress(OSError):
+                os.utime(pending)
+
     try:
         with closing(sqlite3.connect(pending)) as copy:
-            db.backup(copy)
+            db.backup(copy, pages=256, progress=advanced)
             copy.execute("PRAGMA journal_mode=DELETE")  # a single file, no -wal beside it
         pending.replace(target)
     finally:
