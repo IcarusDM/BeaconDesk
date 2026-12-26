@@ -210,6 +210,19 @@ class Link(unittest.TestCase):
         self.assertTrue(json.loads(reply.body)["placed"])
         self.assertEqual(9, moved[0]["accuracy"])
 
+    def test_home_point_reaches_the_phone_only_up_to_35_m(self):
+        here = dict(lat=40.0, lon=-88.0)
+        # A click from an old page carries no accuracy and is still sent.
+        for extra, sent in (({}, True), (dict(accuracy=4.0), True), (dict(accuracy=35.0), True),
+                            (dict(accuracy=35.1), False), (dict(accuracy=900.0), False)):
+            with self.subTest(extra=extra):
+                self.pixel.home = dict(here, **extra)
+                reply = json.loads(finish(self.pixel.phone(self.signed(self.body))).body)
+                self.assertEqual([40.0, -88.0] if sent else None, reply.get("home"))
+        self.pixel.home = here
+        unsigned = finish(self.pixel.phone(Request(self.body, X_Receiver=KEY)))
+        self.assertNotIn("home", json.loads(unsigned.body))
+
     def test_wrong_proof_is_refused_without_ingest(self):
         changed = self.signed(self.body)
         changed.body = self.body + b" "

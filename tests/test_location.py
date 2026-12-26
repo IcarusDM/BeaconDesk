@@ -107,7 +107,8 @@ class LocateTests(unittest.TestCase):
             names = dict(
                 atlas=atlas, anchor_file=path, pixel=pixel, found=found, own=set(),
                 map_lock=asyncio.Lock(), map_cache={},
-                server=SimpleNamespace(addresses=addresses, location=location, settle=server.settle),
+                server=SimpleNamespace(addresses=addresses, location=location, settle=server.settle,
+                                       anchor_or_none=server.anchor_or_none),
                 asyncio=SimpleNamespace(sleep=sleep),
             )
             exec(compile(ast.Module(body=[node], type_ignores=[]), "monitor.py", "exec"), names)

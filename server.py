@@ -27,6 +27,14 @@ def _run(command):
         return ""
 
 
+def anchor_or_none(parse, value):
+    """parse(value), one of atlas's anchor readers, or None for a number too big to be a float."""
+    try:
+        return parse(value)
+    except OverflowError:
+        return None
+
+
 def parse_addresses(listing):
     return {m.replace("-", ":").upper() for m in re.findall(r"(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}", listing)}
 
