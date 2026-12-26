@@ -104,7 +104,10 @@ def read_anchor(path):
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
         spot = valid_anchor(saved["lat"], saved["lon"])
-        # Placed by the phone: carries the phone's own error. Placed by hand: none.
+        # Clicked on the map: as accurate as the zoom allowed, however rough.
+        if saved.get("clicked"):
+            return clicked_anchor(saved)
+        # Placed by the phone: carries the phone's own error. Older clicks: none.
         if spot and "accuracy" in saved:
             return measured_anchor(saved)
         return spot
@@ -118,6 +121,23 @@ def valid_anchor(lat, lon):
     if abs(lat) >= 85 or abs(lon) > 180:
         return None
     return dict(lat=float(lat), lon=float(lon))
+
+
+def clicked_anchor(payload):
+    """A point placed by hand on the map, with the accuracy in metres of that click.
+
+    A rough one is kept and shown; load() leaves it out of the fits.
+    """
+    try:
+        spot = valid_anchor(payload["lat"], payload["lon"])
+        accuracy = payload.get("accuracy")
+    except (AttributeError, KeyError, TypeError):
+        return None
+    if not spot or accuracy is None:  # a page loaded before clicks carried accuracy
+        return spot
+    if type(accuracy) not in (int, float) or not math.isfinite(accuracy) or accuracy <= 0:
+        return None
+    return dict(spot, accuracy=float(accuracy), clicked=True)
 
 
 def measured_anchor(payload):

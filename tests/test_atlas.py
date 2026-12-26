@@ -1,3 +1,4 @@
+import json
 import math
 import sqlite3
 import tempfile
@@ -257,3 +258,46 @@ class SolverWorkTests(unittest.TestCase):
             atlas.fit_radio(visit(1000))
             self.assertEqual(4, solver.call_count)
             self.assertEqual(2, len(atlas._solved))
+
+
+class ClickedPositionTests(unittest.TestCase):
+    """A hand-placed PC point carries the accuracy of the zoom it was clicked at."""
+
+    def saved(self, payload):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "anchor.json"
+            path.write_text(json.dumps(payload))
+            return atlas.read_anchor(path)
+
+    def test_click_keeps_its_accuracy_across_a_restart(self):
+        for accuracy in (4, 60, 5000):
+            with self.subTest(accuracy=accuracy):
+                spot = atlas.clicked_anchor(dict(lat=40, lon=-88, accuracy=accuracy))
+                self.assertEqual(accuracy, spot["accuracy"])
+                self.assertEqual(spot, self.saved(spot))
+
+    def test_click_without_accuracy_is_unchanged(self):
+        self.assertEqual(dict(lat=40.0, lon=-88.0), atlas.clicked_anchor(dict(lat=40, lon=-88)))
+        self.assertEqual(dict(lat=40.0, lon=-88.0), self.saved(dict(lat=40, lon=-88)))
+
+    def test_bad_click_is_refused(self):
+        for bad in (
+            None,
+            {},
+            dict(lat=40),
+            dict(lat=91, lon=-88, accuracy=4),
+            *(dict(lat=40, lon=-88, accuracy=v) for v in (0, -1, "4", True, float("nan"), float("inf"))),
+        ):
+            with self.subTest(bad=bad):
+                self.assertIsNone(atlas.clicked_anchor(bad))
+
+    def test_rough_click_stays_out_of_the_fits(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("""CREATE TABLE fixes(stamp INTEGER,trip TEXT,lat REAL,lon REAL,accuracy REAL,speed REAL);
+            CREATE TABLE endpoints(id TEXT PRIMARY KEY,protocol TEXT);
+            CREATE TABLE measurements(device TEXT,stamp REAL,reading TEXT,sample_id TEXT);""")
+        db.execute("INSERT INTO fixes VALUES(100000,'a',40,-88,8,0)")
+        spot = atlas.clicked_anchor(dict(lat=40, lon=-88, accuracy=60))
+        with patch.object(atlas, "anchor_readings", side_effect=AssertionError("used")):
+            self.assertEqual(spot, atlas.load(db, 1, 101, spot)["anchor"])
