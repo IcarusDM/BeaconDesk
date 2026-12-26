@@ -9,7 +9,7 @@ from unittest.mock import patch
 import serve
 
 PHONE, OTHER = "adb-SYNTH (2)._adb-tls-connect._tcp", "192.0.2.7:5555"
-ADD = ("reverse", "--no-rebind", "tcp:18770", "tcp:18770")
+ADD = ("reverse", "--no-rebind", "tcp:18770", "tcp:18870")
 FIND = ("shell", "pm", "path", "local.beacondesk.receiver")
 
 
@@ -66,7 +66,7 @@ class PhoneLink(unittest.TestCase):
             self.assertEqual("", out.getvalue())
             with patch.object(serve, "adb_run", lambda path, *args: adb(*args)):
                 serve.link_once()
-        self.assertIn("18770", out.getvalue())
+        self.assertIn("18870", out.getvalue())
         self.assertNotIn("SYNTH", out.getvalue())
 
     def test_no_adb_means_nothing_runs(self):

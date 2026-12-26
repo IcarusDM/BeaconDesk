@@ -39,7 +39,7 @@ class Refused(Exception):
 
 def running():
     """True while the dashboard, the phone receiver or the keeper is listening."""
-    return any(serve.port_busy(port) for port in (serve.PORT, 18770, serve.LOCK_PORT))
+    return any(serve.port_busy(port) for port in (serve.PORT, 18870, serve.LOCK_PORT))
 
 
 def move(source, target):

@@ -86,7 +86,12 @@ class Receiver:
             expected,given=self.secret,request.headers.get("X-Receiver","")
         if not hmac.compare_digest(expected.encode(),given.encode("utf-8","replace")):
             raise web.HTTPForbidden()
-        p = json.loads(body)
+        try:
+            p = json.loads(body)
+        except (ValueError, RecursionError):
+            raise web.HTTPBadRequest()
+        if not isinstance(p,dict):
+            raise web.HTTPBadRequest()
         conflicts=[] if p.get("holdConflicts") is True else None
         ack=self.library.ingest(p.get("points",[]),conflicts=conflicts)
         if self.radios and isinstance(p.get("radio"),dict):

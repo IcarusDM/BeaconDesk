@@ -42,8 +42,8 @@ class Pairing(unittest.TestCase):
             return "35" if "ro.build.version.sdk" in args else ""
 
         with tempfile.TemporaryDirectory() as local:
-            (Path(local) / "BeaconDesk").mkdir()
-            (Path(local) / "BeaconDesk" / "pixel.key").write_text(KEY)
+            (Path(local) / "BeaconDesk-dev").mkdir()
+            (Path(local) / "BeaconDesk-dev" / "pixel.key").write_text(KEY)
             browser = types.SimpleNamespace(open=lambda url: None)
             with patch.object(connect, "android", android), \
                  patch.object(connect, "phones", lambda: [("synthetic", "Pixel")]), \
@@ -60,7 +60,7 @@ class Pairing(unittest.TestCase):
                           "--es", "sessionKey", KEY), self.run_connect()[-1])
 
     def test_phone_dashboard_is_forwarded_only_on_request(self):
-        dashboard = ("reverse", "tcp:18769", "tcp:18769")
+        dashboard = ("reverse", "tcp:18869", "tcp:18869")
         self.assertNotIn(dashboard, self.run_connect())
         self.assertIn(dashboard, self.run_connect("--phone-dashboard"))
 
@@ -219,4 +219,4 @@ class Link(unittest.TestCase):
         places = [exchange.index(step) for step in order]
         self.assertEqual(sorted(places), places)
         monitor = (ROOT / "monitor.py").read_text(encoding="utf-8")
-        self.assertIn('add_get("/hello",pixel.hello)', monitor)
+        self.assertIn('add_get("/hello", pixel.hello)', monitor)

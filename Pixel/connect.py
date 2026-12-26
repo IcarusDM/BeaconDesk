@@ -11,7 +11,7 @@ from urllib.request import urlopen
 
 folder = Path(__file__).resolve().parent
 adb = shutil.which("adb") or str(Path.home()/"Downloads"/"platform-tools"/"adb.exe")
-url = "http://127.0.0.1:18769/"
+url = "http://127.0.0.1:18869/"
 package = "local.beacondesk.receiver"
 
 
@@ -112,15 +112,16 @@ def connect():
                 continue
         else:
             raise RuntimeError("Could not start BeaconDesk.")
-    key=(Path(os.environ["LOCALAPPDATA"])/"BeaconDesk"/"pixel.key").read_text().strip()
+    key=(Path(os.environ["LOCALAPPDATA"])/"BeaconDesk-dev"/"pixel.key").read_text().strip()
     if not re.fullmatch("[a-f0-9]{48}",key):
         raise RuntimeError("Restart BeaconDesk to initialize the receiver.")
-    print("Installing the signed BeaconDesk receiver on",model)
-    print(run("install","-r",str(folder/"BeaconDesk-Receiver.apk")))
-    run("reverse","tcp:18770","tcp:18770")
-    # Every app on the phone can reach a forwarded port, and the dashboard page carries its own key.
+    if "--install" in sys.argv:
+        print("Installing the signed BeaconDesk receiver on",model)
+        print(run("install","-r",str(folder/"BeaconDesk-Receiver.apk")))
+    run("reverse","tcp:18770","tcp:18870")
+    # Every app on the phone can reach a forwarded port. Only expose the UI when requested.
     if "--phone-dashboard" in sys.argv:
-        run("reverse","tcp:18769","tcp:18769")
+        run("reverse","tcp:18869","tcp:18869")
         print("Phone dashboard: "+url+"#live (while paired and connected)")
     # PairActivity accepts the key only from holders of android.permission.DUMP, such as adb's shell.
     run("shell","am","start","-n",package+"/.PairActivity","--es","sessionKey",key)

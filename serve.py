@@ -7,8 +7,8 @@
 A monitor that is already running (started some other way) is watched, never
 killed; if it goes away the keeper starts this checkout's monitor. Before this
 code first opens an older history database, a copy is saved beside it.
-While it runs, the keeper also restores the phone's link: see restore_phone_link.
-The dashboard page carries a session key: nothing here prints or stores it.
+With run --restore-link the keeper also restores the phone's link: see restore_phone_link.
+Leave automatic phone linking off when another build is using the Pixel.
 """
 from contextlib import closing
 from functools import partial
@@ -28,9 +28,9 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent
 LOGS = ROOT / "logs"
 STOP = LOGS / "serve.stop"
-URL, PORT, LOCK_PORT = "http://127.0.0.1:18769/", 18769, 18799
+URL, PORT, LOCK_PORT = "http://127.0.0.1:18869/", 18869, 18899
 COMMAND = [sys.executable, "-u", str(ROOT / "monitor.py"), "--headless"]
-DATA = Path(os.environ.get("LOCALAPPDATA", ROOT)) / "BeaconDesk"
+DATA = Path(os.environ.get("LOCALAPPDATA", ROOT)) / "BeaconDesk-dev"
 SECRET = re.compile(r"TOKEN|SECRET|PASSW|CREDENTIAL|API_?KEY|ANTHROPIC|OPENAI|CLAUDE|^GH_|^GITHUB_", re.I)
 LINK, PACKAGE, LINK_S, ADB_TIMEOUT_S = "tcp:18770", "local.beacondesk.receiver", 30, 20
 GRACE_S, CHECK_S, MISSES, HEALTHY_S, MAX_WAIT_S, LOG_MAX = 30, 5, 3, 60, 60, 5_000_000
@@ -126,7 +126,7 @@ def adb_run(adb, *args):
 
 
 def restore_phone_link(run):
-    """Forward the phone's port 18770 to this PC wherever it is missing.
+    """Forward the installed app to the development receiver wherever the link is missing.
 
     Only devices that adb already lists as authorized and that have the receiver
     installed. run(*args) is adb_run. Returns how many forwards were added.
@@ -144,7 +144,7 @@ def restore_phone_link(run):
             if code or not found.startswith("package:"):
                 continue
             # --no-rebind fails, changing nothing, while the port is already forwarded.
-            if run("-s", serial, "reverse", "--no-rebind", LINK, LINK)[0] == 0:
+            if run("-s", serial, "reverse", "--no-rebind", LINK, "tcp:18870")[0] == 0:
                 added += 1
         except (OSError, subprocess.SubprocessError):
             continue
@@ -155,7 +155,7 @@ def link_once():
     try:
         adb = find_adb()
         if adb and restore_phone_link(partial(adb_run, adb)):
-            say("restored the phone link on port 18770")
+            say("restored the phone link on port 18870")
     except Exception:
         pass  # never logged: adb errors carry device serials and addresses
 
@@ -264,7 +264,8 @@ def main():
     kill_child_with_me()
     STOP.unlink(missing_ok=True)
     say(f"keeper running from {ROOT}")
-    threading.Thread(target=watch_phone, daemon=True).start()
+    if "--restore-link" in sys.argv:
+        threading.Thread(target=watch_phone, daemon=True).start()
     keep(lock)
     STOP.unlink(missing_ok=True)
     say("keeper stopped")

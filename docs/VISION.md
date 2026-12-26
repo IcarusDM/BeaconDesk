@@ -1,7 +1,17 @@
-# BeaconDesk vision
+# BeaconDesk
 
-Keep a private, restart-safe history for each device. Answer what was recorded, by which receiver, in which order, with what uncertainty, and in which session. Prioritize collection and faithful replay before deeper analysis.
+Open the dashboard and answer three questions. What is transmitting now? Have we seen it before? What evidence connects those readings?
 
-Pixel GPS is opt-in. Each trip has a phone sequence, original times, coordinates, accuracy and motion readings. Repeat passes and crossings keep their order. Gaps and unreliable intervals split the line. A direction arrow needs displacement greater than combined uncertainty. Keep saved imagery usable as map bounds change.
+One observation describes one receiver hearing one signal at one time. An endpoint represents an advertised radio address within a protocol. A device is a working group of endpoints. A cellular channel is shared spectrum and stays outside the device count.
 
-A Bluetooth target can have two mirrored paths relative to fixed receivers. Show both. Wi-Fi and single signal readings are observations only. Keep exports scoped to the selected device or Pixel trip. Local storage, keys, exports and caches stay private.
+## How trust works
+
+- Match normalized BLE addresses across PC and selected Pixel readings. Match Wi-Fi BSSIDs across scanners. Keep gateway client identities separate from access points.
+- Never infer one physical object from a shared SSID, vendor, signal strength or timing. Rotating addresses can produce extra rows. Reused addresses can describe different objects over time.
+- Explain every classification. A name or service offers a clue. A person can name a group, link another endpoint and undo that link without rewriting the original observations.
+- Show receiver, sample time, dBm and history together. Signal strength depends on the receiver and surroundings. Keep different receivers' traces separate.
+- Keep data on this PC. Filtering changes the view. Replayed measurements with stable sample IDs count once.
+
+## Development rule
+
+Update the relevant files under docs in the same commit as each feature. Record the input contract, identity consequences, display behavior, verification and remaining gaps. Keep Markdown under docs.

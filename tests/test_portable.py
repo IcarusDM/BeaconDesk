@@ -222,7 +222,7 @@ class Portable(unittest.TestCase):
 
     def test_running_means_any_of_the_three_ports(self):
         patch.stopall()
-        for port in (18769, 18770, 18799):
+        for port in (18869, 18870, 18899):
             with patch.object(serve, "port_busy", lambda p: p == port):
                 self.assertTrue(portable.running(), port)
         with patch.object(serve, "port_busy", lambda p: False):
