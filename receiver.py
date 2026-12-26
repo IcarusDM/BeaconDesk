@@ -115,7 +115,7 @@ class Receiver:
                     self.reading("phone",value)
         answer=dict(ack=ack,held=conflicts or [],session=self.session,mac=self.address)
         # Only a phone that proved the key learns where the PC is.
-        if nonce and self.home:
+        if nonce and self.home and self.home.get("accuracy",0)<=35:
             answer["home"]=[self.home["lat"],self.home["lon"]]
         reply=json.dumps(answer).encode()
         headers={"Cache-Control":"no-store"}

@@ -59,10 +59,10 @@ window.atlasView=(()=>{
     if(!model) return;
     const r=lookup.get(picked);
     let html="";
-    if(placing) html="<strong>Click where your PC is</strong>Zoom in first for accuracy. Press Esc to cancel.";
+    if(placing) html="<strong>Click where the server PC is</strong>Zoom in first for accuracy. Press Esc to cancel.";
     else if(!model.receiver) html="<strong>Start a Pixel survey</strong>Record a GPS route in the receiver app to match radio readings to locations.";
     else if (r && status(r)==="rough") html="<strong>Pixel position · ±"+Math.ceil(r.rough.accuracy)+" m</strong>Heard from this area. The dashed ring shows receiver uncertainty.";
-    else if (!model.usable) html="<strong>Waiting for clearer GPS</strong>All "+model.fixes+" fixes exceeded 35 m error. The blue circle locates the Pixel only.";
+    else if (!model.usable) html="<strong>Phone GPS was too rough</strong>All "+model.fixes+" points the Pixel recorded were off by more than 35 m, so they cannot place a radio. Record a route outdoors.";
     else if (r && status(r)==="heard") html="<strong>Last heard here</strong>More viewing angles or clearer signal changes are needed for a transmitter estimate.";
     else if (r && status(r)==="none") html="<strong>Unplaced radio</strong>This radio has no matching Pixel survey readings.";
     if (errors && $("aerial").checked) html+="<p>Some aerial tiles are unavailable. Radio overlays are still active.</p>";
@@ -174,7 +174,11 @@ window.atlasView=(()=>{
       marker(p,markerId,bucket.some(r=>r.sample.flags.length)?"review":first.sample.estimate?"estimate":"heard",
         name,"",bucket.length>1?bucket.length:first.sample.estimate?"◆":"◌");
     }
-    if(model.anchor) marker(model.anchor,"anchor","anchor","Your PC · fixed receiver","Your PC","PC");
+    if(model.anchor) {
+      const a=model.anchor, label=a.auto?"Server · ±"+Math.ceil(a.accuracy)+" m":"Server";
+      if(a.auto) ring(a,a.accuracy,"#8fa0c4");
+      marker(a,"anchor","anchor","Server · this PC"+(a.auto?" · located by Windows":""),label,"PC");
+    }
     if(model.receiver) {
       const fix=model.receiver;
       ring(fix,fix.accuracy,colors.fix);
@@ -317,7 +321,7 @@ window.atlasView=(()=>{
       if (m.protocol==="Cell")continue;
       const sample=model.radios[m.id],rough=model.coarse[m.id];
       const hints=m.sources.flatMap(s=>Object.values(s.details)).filter(Boolean);
-      const name=g.label||m.name||[m.kind||m.protocol,shortId(m.id)].join(" · ");
+      const name=g.label||(m.sources.some(s=>s.details.server)?"Server (this PC)":"")||m.name||[m.kind||m.protocol,shortId(m.id)].join(" · ");
       radios.push({name,id:m.id,quick:[name,m.id,m.protocol,...hints].join(" ").toLowerCase(),
                    pixel:m.sources.some(s=>s.source.startsWith("Pixel")),group:g,member:m,sample,rough});
     }
@@ -357,7 +361,8 @@ window.atlasView=(()=>{
     const stepped=Object.keys(model.radios).length;
     const rough=radios.filter(r=>status(r)==="rough").length;
     $("surveyStats").textContent=model.fixes+" GPS fixes · "+model.usable+" usable · "+stepped+" surveyed · "+rough+" coarse";
-    const pc=!model.anchor?"Use Set PC location to add your PC as a fixed receiver."
+    const pc=!model.anchor?"Use Set server location to add this PC as a fixed receiver."
+      :model.anchor.accuracy>35?"Windows only knows where the server is to ±"+Math.ceil(model.anchor.accuracy)+" m. Click Set server location to pin it and use it in estimates."
       :model.compared>=3?"PC and Pixel antennas compared on "+model.compared+" radios."
       :"To calibrate the PC, record a route and hold the Pixel next to it for a minute.";
     $("surveyNotes").innerHTML=`<p>${pc}</p><p><b>${model.links.length} movement links · ${model.zones.length} recurring places · ${radios.filter(r=>r.sample?.flags.length).length} flagged radios.</b> ${model.latest?"Last survey fix "+esc(date(model.latest))+".":""} ${model.limited?"Only the newest survey records are included. Narrow the time range.":""}</p>

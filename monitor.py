@@ -11,6 +11,7 @@ import time
 import webbrowser
 import identity
 import airwaves
+import server
 
 from aiohttp import web
 
@@ -76,6 +77,8 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
                             channel=airwaves.channel(freq),
                             band="2.4 GHz" if freq < 3000 else "5 GHz" if freq < 5930 else "6 GHz",
                         )
+                    if details.get("mac") in own:
+                        details["server"] = True
                     if "mac" in details and member["protocol"] in ("LAN", "Wi-Fi"):
                         details["vendor"] = identity.vendor(details["mac"])
         return web.json_response(
@@ -88,6 +91,8 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
                 selectable=list(sources.addresses),
             )
         )
+
+    own = set()  # this PC's own adapter addresses
 
     # Analysis runs on a read-only WAL snapshot away from the receiver loop.
     map_lock = asyncio.Lock()
@@ -125,7 +130,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
             payload = await request.json()
             if payload.get("clear") is True:
                 anchor_file.unlink(missing_ok=True)
-                pixel.home = None
+                pixel.home = found.get("spot")
             else:
                 spot = atlas.valid_anchor(payload["lat"], payload["lon"])
                 if not spot:
@@ -165,6 +170,21 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
             raise web.HTTPBadRequest(text="Invalid selection")
         return web.json_response({"saved": True})
 
+    found = {}
+
+    async def locate():
+        own.update(await server.addresses())
+        while True:
+            spot = await server.location()
+            if spot:
+                found["spot"] = spot
+                # A point placed by hand always wins over Windows.
+                if not atlas.read_anchor(anchor_file):
+                    pixel.home = spot
+                    async with map_lock:
+                        map_cache.clear()
+            await asyncio.sleep(1800)
+
     async def background(app):
         phone_app = web.Application(client_max_size=524288)
         phone_app.router.add_post("/pixel", pixel.phone)
@@ -183,6 +203,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
                 ):
                     tasks.append(asyncio.create_task(sources.supervise(name, worker)))
                 tasks.append(asyncio.create_task(store.snapshots()))
+                tasks.append(asyncio.create_task(locate()))
             yield
         finally:
             await runner.cleanup()

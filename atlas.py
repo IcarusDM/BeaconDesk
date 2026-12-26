@@ -371,7 +371,7 @@ def load(db, days, now=None, anchor=None):
                 item.update(lat=f[2], lon=f[3], accuracy=f[4], time=stamp, signal=level)
     tracks = track_points(fixes, reversed(raw[:MAX_READINGS]))
     anchors = {}
-    if anchor:
+    if anchor and anchor.get("accuracy", 0) <= MAX_ERROR:
         anchors, snapshot["compared"] = anchor_readings(db, tracks, anchor)
     snapshot.update(analyze_tracks(tracks, now, anchors))
     return snapshot

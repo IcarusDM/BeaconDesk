@@ -17,7 +17,8 @@ function ago(time) {
 
 function displayName(group) {
   const named=group.members.find(m=>m.name);
-  return group.label || named?.name || group.members[0].kind || "Unknown device";
+  const server=group.members.some(m=>m.sources.some(s=>s.details.server));
+  return group.label || (server?"Server (this PC)":"") || named?.name || group.members[0].kind || "Unknown device";
 }
 
 function readings(group) {

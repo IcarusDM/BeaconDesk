@@ -106,3 +106,4 @@ main [hidden] {display:none!important}
 #hotspots .anchor {background:#1b2740;border-radius:7px;min-width:32px}
 /* The tiles' own z-order (by zoom level) must stay under the overlays. */
 #tileLayer {z-index:0}
+#hotspots .anchor .nameplate {top:auto;bottom:calc(100% + 8px)}

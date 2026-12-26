@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import atlas
+import server
 from inventory import Inventory
 
 
@@ -101,6 +102,13 @@ class SurveyTests(unittest.TestCase):
             path = Path(tmp) / "anchor.json"
             path.write_text('{"lat": 91, "lon": 0}')
             self.assertIsNone(atlas.read_anchor(path))
+
+    def test_server_reads_its_own_location_and_addresses(self):
+        self.assertEqual({"AA:BB:CC:00:11:22"}, server.parse_addresses('"aa-bb-cc-00-11-22","x"'))
+        spot = server.parse_location('{"lat":40,"lon":-88,"accuracy":96}')
+        self.assertTrue(spot["auto"])
+        self.assertIsNone(server.parse_location(""))
+        self.assertIsNone(server.parse_location('{"lat":40,"lon":-88,"accuracy":0}'))
 
     def test_one_fixed_point_never_maps_a_transmitter(self):
         radio = [
