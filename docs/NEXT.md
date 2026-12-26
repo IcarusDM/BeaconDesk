@@ -16,8 +16,12 @@
 - Both `%LOCALAPPDATA%` data folders are real and off-limits.
 - The Map & dashboard lead starts only when there is map or screen work.
 
-## Round R6 (trial)
+## Next round: R7
+
+Goal 1: G1 and G2 in [ROADMAP](ROADMAP.md). G1 includes two gaps found in T1: the text-cleanup and MAC full-match cases in `tests/test_gateway.py` do not catch a broken parser.
+
+## Round R6 (trial, done)
 
 | ID | Lead | State | Files | Done test |
 | --- | --- | --- | --- | --- |
-| T1 | Core | ready | `tests/test_gateway.py` (new), `check.py` (add `gateway.py` to the copied sources only) | Made-up router pages cover `associations()`: a good table, a short row, an unknown state, an empty table and a cut-off page. No change to `gateway.py`. The check passes. |
+| T1 | Core | integrated | `tests/test_gateway.py` (new), `check.py` (add `gateway.py` to the copied sources only) | Made-up router pages cover `associations()`: a good table, a short row, an unknown state, an empty table and a cut-off page. No change to `gateway.py`. The check passes. |

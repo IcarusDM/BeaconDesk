@@ -17,4 +17,4 @@ The project is LemonSPY/BeaconDesk (private). Start at the repository root.
 
 ## Next action
 
-Run trial task T1 ([NEXT](NEXT.md)), then start on goal 1.
+Trial round R6 is done. Start round R7 on goal 1 ([NEXT](NEXT.md)).

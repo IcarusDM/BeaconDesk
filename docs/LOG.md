@@ -1,5 +1,12 @@
 # Work log
 
+## R6 trial round, 2026-12-26
+
+- T1 (5f68aae): tests for `gateway.associations` with made-up pages. Built and reviewed by agents under a Core lead; the Director read the commit and reran the check: 91 tests passed. `directory()`, `Presence` and real router pages are untested.
+- Role tests: six fresh agents answered in line with the approved table. Their wording gaps are fixed. A review of `check.py` held on `shutil.copy2`, then approved 9f7740c.
+- Rule change: reviewers may break a scratch copy to test the tests and remove their own worktree; how to confirm no other Core lead is running is stated. Why: the trial lead hit both gaps. Expected: no guessing.
+- The owner had the chain's agents run at 74 to 78% of the 5-hour window, above the fixes-only line.
+
 ## Agent chain restored for the current build, 2026-12-26
 
 - Role files rewritten from the `radar-mapping` set for the current ports, files and data folder. The owner approved the chain and its nine recommendations in chat.

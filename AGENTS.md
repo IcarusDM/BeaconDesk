@@ -24,7 +24,7 @@ Never edit the main checkout or touch real data, keys, the server or the phone.
 
 ## Reviewer
 
-Your lead gives you the base and tip SHAs. Read the whole diff and the code it touches. Change nothing. Run the check in a detached worktree at the tip, `../bd-work/<round>-review`. If a changed test could reach real data or the network, do not run it: hold. Look at retries, database upgrades, ordering, data source, privacy, network exposure and permissions. Run `python -I -S -B check.py` on that commit, after reading changed tests and `check.py`. Report the SHA, a verdict (approve or hold), each problem with file, line and how it fails, and what you could not check. A new commit needs a new review.
+Your lead gives you the base and tip SHAs. Read the whole diff and the code it touches. Change nothing. Run the check in a detached worktree at the tip, `../bd-work/<round>-review`. If a changed test could reach real data or the network, do not run it: hold. Look at retries, database upgrades, ordering, data source, privacy, network exposure and permissions. Read changed tests and `check.py` before running them. To test the tests you may break a scratch copy and run it through `check.py`. Remove your review worktree and copies when done. Report the SHA, a verdict (approve or hold), each problem with file, line and how it fails, and what you could not check. A new commit needs a new review.
 
 ## Triage
 
