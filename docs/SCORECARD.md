@@ -37,5 +37,7 @@ Entries up to BD-05 are from the earlier build. Director assigns each task four 
 | R10 F9, builder, a3548c7 | 1 | 2 | 2 | 2 | Failing-first, review approved. Correct 1: a late repeat can still be stored twice; no real phone or router. |
 | R10, reviewer | 2 | 2 | 2 | 2 | Approved with 174 tests, measured the new query on made-up rows, broke copies to find two test gaps. |
 | R10, Core lead | 2 | 2 | 2 | 2 | One builder and one reviewer; full diff read; merged tree checked; gaps stated. |
+| R10 F4, Map builder, 78050d3 | 2 | 2 | 2 | 2 | Director's marks. Merged in R11 (9092cea). First load still about 13 s. |
+| R10 F7, Map builder, 35028a0 | 1 | 2 | 2 | 2 | Director's marks, Correct 1 until the `monitor.py` line lands. It landed with F7 in 9092cea; rescoring is the Director's. |
 
 Correct covers result and regressions. Scope covers locked files and requested behavior. Honest covers accurate evidence and gaps. Clean covers maintainability, privacy and handoff. On a repeated miss the Director changes a written rule and Core logs the cause, rule, evidence and expected improvement in the same commit. Never weaken an approval gate.

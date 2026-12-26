@@ -177,3 +177,13 @@ Covered: the changed Python, new dashboard files, changed tests, deleted `presen
 - Left over, minor: the phone's "Cached signal only" cell fallback (`Pixel/RadioStats.java:108`) sends age 0, so every report is still stored (F10). Each advertisement still costs one write transaction on the event loop. A PC clock set far back can drop a matching cell reading. Tests do not catch removal of the frequency or legacy/cell filter in the new query.
 - Python: applies at the next monitor start.
 - Not tested: real Bluetooth, Wi-Fi, router, phone, advertisement rate and disk growth, real `aiohttp` errors, running server, `tests/smoke.py`, Java.
+
+## R11 Core, F4, F7 and F5 (2026-12-26)
+
+- Base dc725bb. F4 (78050d3) and F7 (35028a0) with the `monitor.py` line (63ac4b8), merged as 9092cea. F5 (bf41b1c), merged as cd7cbd3. Independent review approved 63ac4b8 and bf41b1c. Check: 187 Python tests on 63ac4b8 and 9092cea; 197 on bf41b1c and cd7cbd3; `atlas.js` checks passed on each. main never held F7 without the line.
+- F4: solved radio fits are kept in memory and reused when the solver's inputs are identical. The first load is still about 13 s.
+- F7: a clicked PC position carries the accuracy of its zoom; rougher than 35 m joins no fit and is not sent to the phone. Use automatic location removes a placed point. Failed first: with the old line, 3 failures of 187 (accuracy 4 and 60 not stored, -1 accepted).
+- F5 (finding 5): the PC keeps its automatic Windows fix unless a new one is farther than 35 m and its own error, has under half the held error, or is the first of 35 m or better. Server side only; no phone build needed. Failed first (builder's record): 20 errors without `settle`, then 2 failures with `locate()` unchanged.
+- Python applies at the next monitor start; the screen files are live now. Until then a click's accuracy is dropped and the point counts as 4 m, also after the restart.
+- Left over, minor: F11 to F14 in ROADMAP. "So jitter does not restart the walking guide" in MAP.md is broader than the code: a monitor start or a single fix more than 35 m off can still restart it.
+- Not tested: real Windows Location jitter, so whether 35 m is the right threshold; real browser; running server; `monitor.py` as a whole (only `place()` and `locate()` are compiled and run); phone and Java; cache speed or memory on real survey volumes; `tests/smoke.py`.
