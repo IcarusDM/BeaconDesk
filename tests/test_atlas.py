@@ -1,9 +1,11 @@
+import json
 import math
 import sqlite3
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import atlas
 import server
@@ -159,3 +161,143 @@ class SurveyTests(unittest.TestCase):
         result = atlas.movement_groups(pairs)
         self.assertEqual([dict(ids=["a", "b", "c"])], result)
         self.assertEqual([], atlas.movement_groups(pairs[-1:]))
+
+
+def forget():
+    cache = getattr(atlas, "_solved", None)
+    if cache is not None:
+        cache.clear()
+
+
+def two_visits(north=0):
+    rows = loop("first", 0) + loop("second", 500, 12)
+    return [dict(p, lat=p["lat"] + north / 111195) for p in rows]
+
+
+def counted():
+    return patch.object(atlas, "estimate", wraps=atlas.estimate)
+
+
+def inputs(solver):
+    return [repr(call.args) for call in solver.call_args_list]
+
+
+class SolverWorkTests(unittest.TestCase):
+    """Bound the solver work by counting calls, never by timing."""
+
+    def setUp(self):
+        forget()
+        self.addCleanup(forget)
+
+    def test_unchanged_reload_does_no_solver_work(self):
+        tracks = {"a": two_visits(), "b": two_visits(1000)}
+        first = atlas.analyze_tracks(tracks, 2000)
+        self.assertTrue(first["radios"]["a"]["estimate"])
+        with counted() as solver:
+            again = atlas.analyze_tracks(tracks, 2000)
+        self.assertEqual(0, solver.call_count)
+        self.assertEqual(first, again)
+
+    def test_identical_inputs_are_solved_once(self):
+        with counted() as solver:
+            atlas.analyze_tracks({"a": two_visits()}, 2000)
+        alone = solver.call_count
+        self.assertEqual(alone, len(set(inputs(solver))))
+        forget()
+        with counted() as solver:
+            out = atlas.analyze_tracks({"a": two_visits(), "b": two_visits()}, 2000)
+        self.assertEqual(alone, solver.call_count)
+        self.assertEqual(out["radios"]["a"]["estimate"], out["radios"]["b"]["estimate"])
+
+    def test_new_sample_re_solves_only_the_fits_it_changes(self):
+        tracks = {"a": two_visits(), "b": two_visits(1000)}
+        with counted() as solver:
+            atlas.analyze_tracks(tracks, 2000)
+        before = set(inputs(solver))
+        tracks["a"] = tracks["a"] + [dict(tracks["a"][-1], time=900, signal=-35)]
+        with counted() as solver:
+            atlas.analyze_tracks(tracks, 2000)
+        # The whole survey and the current visit changed. The past visit did not.
+        self.assertIn(solver.call_count, (1, 2))
+        self.assertFalse(before & set(inputs(solver)))
+        for call in solver.call_args_list:
+            self.assertTrue(all(p["lat"] < 40.005 for p in call.args[0]))
+
+    def test_cached_results_match_uncached_and_cannot_be_corrupted(self):
+        pc = dict(lat=40 + 20 / 111195, lon=-88 + 60 / 85180, accuracy=4, tolerance=5, signal=-75)
+        tracks = {"a": two_visits()}
+        for anchors in ({}, {"a": pc}, {"a": dict(pc, signal=-50)}):
+            with patch.object(atlas, "_CACHE_SIZE", 0):
+                plain = atlas.analyze_tracks(tracks, 2000, anchors)
+            forget()
+            warm = atlas.analyze_tracks(tracks, 2000, anchors)
+            self.assertEqual(plain, warm)
+            item = warm["radios"]["a"]
+            item["estimate"]["outline"][0][0] = 0
+            item["estimate"]["radius"] = 0
+            item["usual"]["outline"].clear()
+            self.assertEqual(plain, atlas.analyze_tracks(tracks, 2000, anchors))
+
+    def test_anchor_is_part_of_the_cache_key(self):
+        pc = dict(lat=40 + 20 / 111195, lon=-88 + 60 / 85180, accuracy=4, tolerance=5, signal=-75)
+        points = loop("only", 0)
+        atlas.fit_radio(points, pc)
+        for key, value in (("lat", 40), ("lon", -88), ("accuracy", 9), ("signal", -60), ("tolerance", 10)):
+            with self.subTest(key=key), counted() as solver:
+                atlas.fit_radio(points, dict(pc, **{key: value}))
+                self.assertGreaterEqual(solver.call_count, 1)
+
+    def test_cache_is_bounded_and_keeps_the_recently_used(self):
+        def visit(north):
+            return [dict(p, lat=p["lat"] + north / 111195) for p in loop("only", 0)]
+
+        with patch.object(atlas, "_CACHE_SIZE", 2), counted() as solver:
+            for north in (0, 1000, 0, 2000, 0):
+                atlas.fit_radio(visit(north))
+            self.assertEqual(3, solver.call_count)
+            atlas.fit_radio(visit(1000))
+            self.assertEqual(4, solver.call_count)
+            self.assertEqual(2, len(atlas._solved))
+
+
+class ClickedPositionTests(unittest.TestCase):
+    """A hand-placed PC point carries the accuracy of the zoom it was clicked at."""
+
+    def saved(self, payload):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "anchor.json"
+            path.write_text(json.dumps(payload))
+            return atlas.read_anchor(path)
+
+    def test_click_keeps_its_accuracy_across_a_restart(self):
+        for accuracy in (4, 60, 5000):
+            with self.subTest(accuracy=accuracy):
+                spot = atlas.clicked_anchor(dict(lat=40, lon=-88, accuracy=accuracy))
+                self.assertEqual(accuracy, spot["accuracy"])
+                self.assertEqual(spot, self.saved(spot))
+
+    def test_click_without_accuracy_is_unchanged(self):
+        self.assertEqual(dict(lat=40.0, lon=-88.0), atlas.clicked_anchor(dict(lat=40, lon=-88)))
+        self.assertEqual(dict(lat=40.0, lon=-88.0), self.saved(dict(lat=40, lon=-88)))
+
+    def test_bad_click_is_refused(self):
+        for bad in (
+            None,
+            {},
+            dict(lat=40),
+            dict(lat=91, lon=-88, accuracy=4),
+            *(dict(lat=40, lon=-88, accuracy=v) for v in (0, -1, "4", True, float("nan"), float("inf"))),
+        ):
+            with self.subTest(bad=bad):
+                self.assertIsNone(atlas.clicked_anchor(bad))
+
+    def test_rough_click_stays_out_of_the_fits(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("""CREATE TABLE fixes(stamp INTEGER,trip TEXT,lat REAL,lon REAL,accuracy REAL,speed REAL);
+            CREATE TABLE endpoints(id TEXT PRIMARY KEY,protocol TEXT);
+            CREATE TABLE measurements(device TEXT,stamp REAL,reading TEXT,sample_id TEXT);""")
+        db.execute("INSERT INTO fixes VALUES(100000,'a',40,-88,8,0)")
+        spot = atlas.clicked_anchor(dict(lat=40, lon=-88, accuracy=60))
+        with patch.object(atlas, "anchor_readings", side_effect=AssertionError("used")):
+            self.assertEqual(spot, atlas.load(db, 1, 101, spot)["anchor"])

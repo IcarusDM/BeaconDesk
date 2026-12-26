@@ -133,7 +133,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
                 anchor_file.unlink(missing_ok=True)
                 pixel.home = found.get("spot")
             else:
-                spot = atlas.valid_anchor(payload["lat"], payload["lon"])
+                spot = atlas.clicked_anchor(payload)
                 if not spot:
                     raise ValueError
                 anchor_file.write_text(json.dumps(spot), encoding="utf-8")

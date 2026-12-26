@@ -13,6 +13,8 @@ window.atlasView=(()=>{
   const status=r=>r.sample?.estimate?"estimated":r.sample?"heard":r.rough?"rough":"none";
   const labels={estimated:"Estimated",heard:"Heard here",rough:"Coarse GPS",none:"No position"};
   const pixelsToMeters=()=>Math.max(1,Math.cos(center[0]*Math.PI/180)*40075016.7/(256*2**zoom)*1000)/1000;
+  // A hand-placed point is good to about 8 screen pixels, and never better than 4 m.
+  const clickAccuracy=lat=>Math.ceil(Math.max(4,8*40075016.7*Math.cos(lat*Math.PI/180)/(256*2**zoom)));
   const pixel=(lat,lon,z=zoom)=>{
     const scale=256*2**z;
     const rad=Math.max(-85,Math.min(85,lat))*Math.PI/180;
@@ -59,7 +61,7 @@ window.atlasView=(()=>{
     if(!model) return;
     const r=lookup.get(picked);
     let html="";
-    if(placing) html="<strong>Click where the server PC is</strong>Zoom in first for accuracy. Press Esc to cancel.";
+    if(placing) html="<strong>Click where the server PC is</strong>A click at this zoom is good to about ±"+clickAccuracy(center[0])+" m. Zoom in for a closer one. Press Esc to cancel.";
     else if(!model.receiver) html="<strong>Start a Pixel survey</strong>Record a GPS route in the receiver app to match radio readings to locations.";
     else if (r && status(r)==="rough") html="<strong>Pixel position · ±"+Math.ceil(r.rough.accuracy)+" m</strong>Heard from this area. The dashed ring shows receiver uncertainty.";
     else if (!model.usable) html="<strong>Phone GPS was too rough</strong>All "+model.fixes+" points the Pixel recorded were off by more than 35 m, so they cannot place a radio. Record a route outdoors.";
@@ -239,6 +241,8 @@ window.atlasView=(()=>{
     else $("surveyStats").textContent="Could not save the PC position";
   }
   $("placePc").onclick=()=>setPlacing(!placing);
+  // Drops the placed point; the server falls back to the Windows location.
+  $("autoPc").onclick=()=>{setPlacing(false);savePc({clear:true});};
   window.addEventListener("keydown",e=>{if(e.key==="Escape"&&placing)setPlacing(false);});
   geo.addEventListener("pointerdown",e=>{
     if(e.button!==0)return;
@@ -246,7 +250,7 @@ window.atlasView=(()=>{
       const box=geo.getBoundingClientRect(),[x,y]=pixel(...center);
       const [lat,lon]=location(x+e.clientX-box.left-geo.clientWidth/2,y+e.clientY-box.top-geo.clientHeight/2);
       setPlacing(false);
-      savePc({lat,lon});
+      savePc({lat,lon,accuracy:clickAccuracy(lat)});
       return;
     }
     if(e.target.closest("button"))return;
@@ -362,9 +366,12 @@ window.atlasView=(()=>{
     const rough=radios.filter(r=>status(r)==="rough").length;
     $("surveyStats").textContent=model.fixes+" GPS fixes · "+model.usable+" usable · "+stepped+" surveyed · "+rough+" coarse";
     const pc=!model.anchor?"Use Set server location to add this PC as a fixed receiver."
-      :model.anchor.accuracy>35?"Windows only knows where the server is to ±"+Math.ceil(model.anchor.accuracy)+" m. Click Set server location to pin it and use it in estimates."
+      :model.anchor.accuracy>35?(model.anchor.auto
+        ?"Windows only knows where the server is to ±"+Math.ceil(model.anchor.accuracy)+" m. Click Set server location to pin it and use it in estimates."
+        :"The server location you set is only good to ±"+Math.ceil(model.anchor.accuracy)+" m, so estimates leave it out. Zoom in and set it again.")
       :model.compared>=3?"PC and Pixel antennas compared on "+model.compared+" radios."
       :"To calibrate the PC, record a route and hold the Pixel next to it for a minute.";
+    $("autoPc").hidden=!model.anchor||!!model.anchor.auto;
     $("surveyNotes").innerHTML=`<p>${pc}</p><p><b>${model.links.length} movement links · ${model.zones.length} recurring places · ${radios.filter(r=>r.sample?.flags.length).length} flagged radios.</b> ${model.latest?"Last survey fix "+esc(date(model.latest))+".":""} ${model.limited?"Only the newest survey records are included. Narrow the time range.":""}</p>
       <p>Blue circles show receiver accuracy. Outlined estimates assume a stationary radio. Green areas combine repeated survey estimates. Purple markings show recurring visits and possible travel links.</p>`;
     render();
