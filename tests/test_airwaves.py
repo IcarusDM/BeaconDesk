@@ -122,6 +122,22 @@ class SampleTests(unittest.TestCase):
                 rows, _ = self.sample(FakeWlan(bss_list([entry(fields=RID, **bad)])))
                 self.assertEqual(rows[0][5], b"")
 
+    def test_offset_into_the_entry_header_is_not_read(self):
+        # A valid element planted in the header must still be ignored.
+        start = airwaves.BSS.rateSet.offset
+        buffer = bss_list([entry(offset=start, length=len(RID))])
+        c.memmove(c.addressof(buffer) + 8 + start, RID, len(RID))
+        rows, _ = self.sample(FakeWlan(buffer))
+        self.assertEqual(rows[0][5], b"")
+
+    def test_element_block_limit_is_4096_bytes(self):
+        # Both blocks fit in the buffer, so only the limit separates them.
+        for size, frame in ((4096, b"made-up"), (4097, b"")):
+            with self.subTest(size=size):
+                fields = RID + bytes(size - len(RID))
+                rows, _ = self.sample(FakeWlan(bss_list([entry(fields=fields)])))
+                self.assertEqual(rows[0][5], frame)
+
     def test_truncated_element_stops_parsing(self):
         rows, _ = self.sample(FakeWlan(bss_list([entry(fields=RID[:-1])])))
         self.assertEqual(rows[0][5], b"")

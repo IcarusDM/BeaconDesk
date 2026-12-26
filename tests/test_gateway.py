@@ -149,6 +149,16 @@ class DirectoryTests(unittest.TestCase):
                                       lastActivity="", online=False, mesh="",
                                       connection="Ethernet LAN-1")})
 
+    def test_later_table_does_not_change_the_last_device(self):
+        later = ('<table><tr><th>Status</th><td>off</td></tr>'
+                 '<tr><th>Name</th><td>made-up other</td></tr></table></body>')
+        for name, fields, online in (("has a status", {"Status": "on"}, True),
+                                     ("has none", {}, False)):
+            with self.subTest(name):
+                text = listing(device(**fields)).replace("</body>", later)
+                (result,) = gateway.directory(text).values()
+                self.assertEqual((result["online"], result["name"]), (online, ""))
+
     def test_entry_without_address_is_skipped(self):
         # The address must be in the first cell, not anywhere later in the entry.
         bad = device("unknown", **{"Name": "00:00:5e:00:53:0c"})

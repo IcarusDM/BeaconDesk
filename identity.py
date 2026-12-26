@@ -2,36 +2,60 @@ import re
 import socket
 import time
 import urllib.request
+from http.client import HTTPException
 from bleak.backends._manufacturers import MANUFACTURERS
 
 prefixes = {}
 registry = "Loading vendor list"
 source = "https://www.wireshark.org/download/automated/data/manuf"
 names = {}
+MINIMUM_ENTRIES = 10000  # the real list is several times longer; fewer means cut off
+
+
+def read_registry(data):
+    """Return the vendor entries and whether the list looks whole."""
+    lines = data.decode("utf8", errors="replace").splitlines()
+    ended = data.endswith(b"\n")
+    if not ended:
+        lines = lines[:-1]  # a cut line could name the wrong prefix or maker
+    entries = {}
+    for line in lines:
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split(None, 2)
+        if len(fields) < 2:
+            continue
+        address, _, bits = fields[0].partition("/")
+        try:
+            size = int(bits or 24)//4
+        except ValueError:
+            continue
+        entries[address.replace(":", "")[:size].upper()] = fields[-1].strip()
+    return entries, ended and len(entries) >= MINIMUM_ENTRIES
 
 
 def load_registry(root):
     global registry
     path = root / "manuf"
+    entries, whole = {}, False
     try:
-        if not path.exists():
+        if path.exists():
+            entries, whole = read_registry(path.read_bytes())
+        if not whole:
             with urllib.request.urlopen(source, timeout=15) as response:
                 data = response.read()
-            if b"00:00:01" not in data:
-                raise ValueError("Invalid vendor list")
-            path.write_bytes(data)
-        entries = {}
-        for line in path.read_text(encoding="utf8", errors="replace").splitlines():
-            if not line or line.startswith("#"):
-                continue
-            fields = line.split(None, 2)
-            if len(fields) < 2:
-                continue
-            address, _, bits = fields[0].partition("/")
-            entries[address.replace(":", "")[:int(bits or 24)//4].upper()] = fields[-1].strip()
-        prefixes.update(entries)
+            fresh, complete = read_registry(data)
+            if complete:
+                path.write_bytes(data)
+                entries, whole = fresh, True
+    except (OSError, ValueError, HTTPException):
+        pass
+    prefixes.update(entries)
+    if whole:
         registry = "Wireshark MAC registry · local copy"
-    except (OSError, ValueError):
+    elif entries:
+        registry = "Wireshark MAC registry · incomplete local copy"
+    else:
         registry = "Vendor list unavailable"
 
 

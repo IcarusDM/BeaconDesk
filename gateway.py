@@ -13,6 +13,7 @@ def clean(fragment):
 def directory(page):
     result = {}
     for part in page.split("MAC Address</th>")[1:]:
+        part = part.split("</table>", 1)[0]  # a later table is not this device
         address = MAC.search(part.split("</td>", 1)[0])
         if not address:
             continue
