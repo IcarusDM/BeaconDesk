@@ -20,6 +20,8 @@ atlas.py uses local coverage density and median RSSI in small spatial patches to
 
 The uncertainty radius depends on receiver error, spatial sampling, survey size and other candidate locations that fit nearly as well. Estimates with radii above 140 meters are excluded. Quality is a heuristic. Walls, reflections, antenna orientation and varying transmit power can all bias a fit.
 
+atlas.py keeps solved fits in memory and reuses one only when the receiver positions, errors, levels and fixed PC reading given to the solver are exactly the same, so the map comes out as it would without the cache. New data re-solves only the fits whose inputs changed, and a restart clears the cache. It holds 32,768 fits, enough for at least 1,100 radios in one load; beyond that limit a reload can cost as much as it did without it.
+
 Separate visits yield independent estimates. The ordinary area combines the retained uncertainty circles into an outer polygon. Distant estimates are excluded with a median-distance test. If independent estimates from a new and an earlier survey differ by more than 90 meters and twice their combined radii, review shows the prior area and displacement. Movement, changes in the surroundings and reused addresses can all explain a shift.
 
 ## Fixed PC receiver
@@ -28,7 +30,7 @@ The server locates itself with Windows Location at start and every 30 minutes, a
 
 In Pixel 1.10, **Set server location here** listens to Android's fused location for 15 seconds while the phone is held beside the PC, averages the best fixes and sends the result in a signed upload. The server saves it with its error, only when that is 35 m or better, and it replaces any earlier point.
 
-**Set server location** stores one point in anchor.json beside the database. It is not part of the archive export. For each radio the Pixel surveyed, the PC readings from the same period join the position fit as one extra fixed receiver. It also counts as a viewing direction, so it can close a side the walk missed. It never creates an estimate on its own: the five-position and coverage rules still apply to the walk. The radio is assumed stationary.
+**Set server location** stores one point in anchor.json beside the database. It is not part of the archive export. A click is good to about eight screen pixels at its zoom and never better than 4 m; a point rougher than 35 m is shown but joins no fit and is not sent to the phone. Points clicked before this carry no accuracy and count as 4 m. **Use automatic location** removes a placed point, including one the phone measured, and returns to the Windows location. For each radio the Pixel surveyed, the PC readings from the same period join the position fit as one extra fixed receiver. It also counts as a viewing direction, so it can close a side the walk missed. It never creates an estimate on its own: the five-position and coverage rules still apply to the walk. The radio is assumed stationary.
 
 The two antennas hear at different strengths. Readings taken within the same ten seconds while the Pixel is within 15 m of the PC give the difference. With three or more radios compared, the median difference is removed and the PC may still disagree by 5 dB at no cost. Before that it may disagree by 10 dB. A fit that fails with the PC reading falls back to the walk alone.
 
