@@ -12,7 +12,7 @@
 <body>
 <header><div class="bar">
   <div class="brand"><i></i>BeaconDesk</div>
-  <nav><button data-tab="live" class="active">Live radar</button><button data-tab="signals">Radio</button><button data-tab="pixel">Pixel</button><button data-tab="devices" class="phoneOnly">Devices</button><button data-tab="history">Activity</button><button data-tab="settings">Settings</button></nav>
+  <nav><button data-tab="live" class="active">Live radar</button><button data-tab="signals">Radio</button><button data-tab="routes">Map</button><button data-tab="pixel">Pixel</button><button data-tab="devices" class="phoneOnly">Devices</button><button data-tab="history">Activity</button><button data-tab="settings">Settings</button></nav>
   <span id="status">Connecting</span>
 </div></header>
 <main>
@@ -46,6 +46,31 @@
   <div class="panel"><h2>Unknown signal activity</h2><p>Recent detections, range changes and Wi-Fi arrivals or departures.</p><div id="arrivals"></div></div>
   <div class="panel"><h2>Device lookup</h2><form id="lookup"><input required id="term" maxlength="120" placeholder="MAC, prefix or model name"><button>Look up</button></form><p id="answer"></p>
   <small>Bluetooth addresses may rotate. Nearby signals can come from the same device. A new signal alone can’t establish a person’s arrival.</small></div>
+</section>
+<section id="routes" hidden>
+ <div class="heading"><h1>Travel history</h1><small id="archiveStatus"></small></div>
+ <div class="panel">
+   <div class="heading"><h2>Pixel GPS</h2><select id="routeList" aria-label="Saved route"></select></div>
+   <p id="routeSummary">In the Pixel receiver, start the Bluetooth receiver and tap Record my GPS route.</p>
+   <div class="controls"><button id="aerial">Load US imagery</button><button id="zone">Travel zone</button><button id="downloadGeo">Export GeoJSON</button></div>
+   <small id="mapCredit">USGS aerial imagery sends visible tile coordinates to The National Map and saves images on this PC.</small>
+   <canvas id="routeCanvas" aria-label="Recorded GPS path, numbered start and current position"></canvas>
+   <div class="controls"><button id="replay" class="primary">Play</button><input id="cursor" aria-label="Point in recording order" type="range" min="0" max="0" value="0"><button id="latestPoint">Latest</button></div>
+   <p id="routeDetail"></p>
+   <small>Each dot is a GPS reading. The shaded zone includes reported uncertainty. Gaps break the line. Times follow the order recorded on the phone.</small>
+ </div>
+ <div class="panel">
+  <div class="heading"><h2>Device library</h2><button id="saveReadings">Export device JSON</button></div>
+  <select id="recordedDevice" aria-label="Device history"></select>
+  <p id="deviceSummary"></p>
+  <div id="localHistory" hidden>
+    <div class="heading"><h2>Calibrated movement</h2><select id="localSession" aria-label="Saved receiver placement"></select></div>
+    <canvas id="localCanvas" style="width:100%;height:290px;background:#091521;border-radius:12px;margin:12px 0"></canvas>
+    <input type="range" id="localStep" aria-label="Estimated position in time order" style="width:100%" min="0" max="0" value="0">
+    <p id="localReading"></p>
+  </div>
+  <small>Local archive · Bluetooth and network samples, completed tests and calibrated XY estimates. Two receivers give two possible sides. GPS routes belong to the Pixel only.</small>
+ </div>
 </section>
 <section id="history" hidden><h1>Presence history</h1>
 <div class="panel"><h2>Last visits</h2><p>Up to 120 addresses seen in the past seven days. A restart begins another observation.</p>
@@ -95,7 +120,7 @@
    <h2>Test signal</h2>
    <p>Choose a stationary BLE transmitter that you can move between test positions. Keep the receivers fixed.</p>
    <select id="transmitter" aria-label="Bluetooth test device"></select>
-   <button id="chooseTarget" class="primary">Listen</button> <button id="endTrial">End session</button>
+   <button id="chooseTarget" class="primary">Listen</button> <button id="endTrial">End session</button> <button id="restoreTrial" hidden></button>
    <p id="testSignal"></p>
    <div class="numbers" id="readouts"></div>
    <div id="movementBox" class="panel"><div class="heading"><b id="anchorMotion">Pixel motion</b><button type="button" id="anchorLock">Confirm stationary Pixel</button></div>
@@ -125,5 +150,5 @@
 </section>
 </main>
 <dialog id="edit"><form id="editor"><h2 id="promptTitle"></h2><p id="instruction"></p><input id="entry" required maxlength="50"><p><button class="primary">Save</button> <button type="button" onclick="edit.close()">Cancel</button></p><small id="feedback"></small></form></dialog>
-<script>const token='__KEY__'</script><script src="/signals.js"></script><script src="/dashboard.js"></script></body></html>
+<script>const token='__KEY__'</script><script src="/signals.js"></script><script src="/routes.js"></script><script src="/dashboard.js"></script></body></html>
 

@@ -139,6 +139,9 @@ function pixelView(){
   el('train').disabled=!ready||p.results.length>0
   el('trial').disabled=!ready
   el('chooseTarget').disabled=!!p.remaining||!signals.length
+  el('restoreTrial').hidden=!p.saved||!!p.results.length||!!p.remaining
+  if(p.saved)el('restoreTrial').textContent='Restore '+stamp(p.saved)
+  if(p.results.length)el('gap').value=p.gap
   el('gap').readOnly=!!p.remaining||!!p.results.length
   el('trialStatus').textContent=p.status+(p.remaining?' · '+p.remaining+'s remaining':'')
   const tests=p.results.filter(v=>!v.training)
@@ -157,6 +160,7 @@ async function command(payload){
   }catch(e){el('trialError').textContent=e.message}
 }
 el('chooseTarget').onclick=()=>command({receiver:el('transmitter').value})
+el('restoreTrial').onclick=()=>command({restoreTrial:data.pixel.target})
 el('endTrial').onclick=()=>command({receiver:''})
 el('accuracyForm').onsubmit=e=>{
   e.preventDefault()
@@ -164,7 +168,7 @@ el('accuracyForm').onsubmit=e=>{
 }
 const narrow=matchMedia('(max-width: 760px)')
 function openView(tab){
-  if(!['live','devices','signals','pixel','history','settings'].includes(tab))tab='live'
+  if(!['live','devices','signals','pixel','routes','history','settings'].includes(tab))tab='live'
   document.body.dataset.view=tab
   for(const section of document.querySelectorAll('main>section')){
     section.hidden=section.id!==(tab==='devices'?'live':tab)
@@ -174,6 +178,7 @@ function openView(tab){
     button.classList.toggle('active',current)
     button.setAttribute('aria-current',current?'page':'false')
   }
+  routeView(tab)
   if(tab==='signals'&&data)showRadios()
   window.scrollTo(0,0)
   if(tab==='devices'&&!narrow.matches)el('inventoryPanel').scrollIntoView()

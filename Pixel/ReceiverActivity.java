@@ -70,6 +70,23 @@ public class ReceiverActivity extends Activity {
         button = new Button(this);
         button.setOnClickListener(v -> { if (RangingService.running) stopService(new Intent(this,RangingService.class)); else start(); });
         box.addView(button);
+        box.addView(line("My routes",21,"#76ebca"));
+        box.addView(line("Start the receiver, then record this Pixel’s GPS once per second when available. Points stay on this phone until saved to your PC. Recording continues with the screen off. Stop the route or receiver to finish.",15,"#a1bacb"));
+        TextView routeInfo=line("",15,"#76ebca");
+        Button routeButton=new Button(this);
+        routeButton.setOnClickListener(v->{
+            if(RangingService.running)startService(new Intent(this,RangingService.class).setAction("route"));
+        });
+        box.addView(routeButton);
+        box.addView(routeInfo);
+        routeButton.post(new Runnable(){
+            @Override public void run(){
+                routeButton.setEnabled(RangingService.running);
+                routeButton.setText(RangingService.recording?"Finish GPS route":"Record my GPS route");
+                routeInfo.setText(RangingService.routeState);
+                if(routeButton.isAttachedToWindow())routeButton.postDelayed(this,1000);
+            }
+        });
         box.addView(line("Background mode sends Wi-Fi channel and strength readings, cellular band summaries, motion state and your selected Bluetooth reading to this PC. Stop from the notification.",15,"#a1bacb"));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);

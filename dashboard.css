@@ -65,7 +65,7 @@ dialog{width:min(94%,420px)}dialog::backdrop{background:#040910bc}
   .brand i{width:24px;height:24px}
   #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .bar nav{position:fixed;inset:auto 0 0 0;z-index:9;height:var(--dock);display:grid;
-    grid-template-columns:1.17fr .85fr 1fr 1fr 1fr;background:#0c1520;
+    grid-template-columns:repeat(6,minmax(0,1fr));background:#0c1520;
     padding:5px 4px calc(5px + env(safe-area-inset-bottom,0px));border-top:1px solid #294054}
   .phoneOnly{display:block}
   button,select,input,summary{min-height:44px;touch-action:manipulation}
@@ -131,4 +131,12 @@ dialog{width:min(94%,420px)}dialog::backdrop{background:#040910bc}
   dialog{max-height:86dvh;overflow:auto}
 }
 @media(max-width:370px){.bar,main{padding-inline:9px}.panel{padding:12px}#metrics small{font-size:10px}#metrics div{padding-left:4px}}
+#routes .heading,#routes .controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#routes select{background:#102031;color:#dbe9f4;padding:10px;border:1px solid #334c61;border-radius:8px;max-width:100%;font:inherit}
+#routeCanvas{display:block;width:100%;height:clamp(310px,50vh,600px);background:#0b1722;border-radius:12px;margin:14px 0}
+#routes input[type=range]{flex:1;min-width:90px;accent-color:#65ead0}
+#routes p,#routes small{display:block;margin:10px 0;line-height:1.5}
+#routeDetail{font-variant-numeric:tabular-nums;color:#78e5cd}
+#routes button:disabled{opacity:.45}
+
 

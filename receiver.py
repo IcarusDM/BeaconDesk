@@ -1,4 +1,5 @@
 """Loopback-only Pixel receiver and two-radio measurement sessions."""
+import json
 import math
 import statistics
 import time
@@ -20,6 +21,8 @@ class Receiver:
         self.message = "Waiting for Pixel"
         self.samples = {side: deque(maxlen=120) for side in ("pc", "phone")}
         self.session = 0
+        self.library = None
+        self.saved = None
         self.results = []
         self.baseline = 10
         self.capture = None
@@ -31,10 +34,19 @@ class Receiver:
         self.target = key
         self.address = address.upper()
         self.results.clear()
+        self.saved = self.library.db.execute("SELECT stamp,results FROM trials WHERE device=?",(key,)).fetchone() if key else None
         self.capture = None
         for readings in self.samples.values():
             readings.clear()
         self.status = "Waiting for both receivers." if key else "Test stopped."
+
+    def restore(self,key):
+        if not self.saved or key!=self.target or self.results or self.capture:
+            raise web.HTTPConflict(text="Choose the same transmitter to restore its measurements.")
+        self.set_fixed(False)
+        self.results=json.loads(self.saved[1])
+        self.baseline=self.results[0]["gap"]
+        self.status="Restored measurements. Confirm the original receiver positions before use."
 
     def reading(self, side, level):
         now = time.monotonic()
@@ -46,6 +58,7 @@ class Receiver:
         if request.headers.get("X-Receiver") != self.secret:
             raise web.HTTPForbidden()
         p = await request.json()
+        ack=self.library.ingest(p.get("points",[]))
         if self.radios and isinstance(p.get("radio"),dict):
             self.radios.ingest(p["radio"])
             if p["radio"].get("motion")!="Still" or time.monotonic()-self.last_phone>6:
@@ -56,7 +69,8 @@ class Receiver:
             value = p.get("rssi")
             if type(value) is int and -127 < value < 0:
                 self.reading("phone",value)
-        return web.json_response(dict(session=self.session,mac=self.address),
+                self.library.record(self.target,source="Pixel BLE",signal=value)
+        return web.json_response(dict(ack=ack,session=self.session,mac=self.address),
                                  headers={"Cache-Control":"no-store"})
 
     def start(self, payload):
@@ -99,6 +113,10 @@ class Receiver:
             else:
                 record[side]["reference"] = level+27*math.log10(actual/3.28084)
         self.path.clear()
+        record["stamp"]=time.time()
+        self.library.db.execute("INSERT OR REPLACE INTO trials VALUES(?,?,?)",
+                                (self.target,record["stamp"],json.dumps(self.results+[record])))
+        self.library.record(self.target,source="Measurement",**record)
         self.results.append(record)
         self.status = "References saved. Move the transmitter and run a test." if test["training"] else "Test complete."
 
@@ -107,6 +125,7 @@ class Receiver:
             raise web.HTTPConflict(text="Select your test transmitter first.")
         if flag and self.radios and self.radios.snapshot()["motion"]!="Still":
             raise web.HTTPConflict(text="Set the Pixel down and wait for Still.")
+        self.anchor=time.time()
         self.fixed=flag
         self.path.clear()
         self.next_fix=0
@@ -149,6 +168,7 @@ class Receiver:
         latest=min(s[-1][0] for s in self.samples.values())
         if latest>=self.next_fix and now-latest<=3:
             self.path.append((latest,x,y,*strength))
+            self.library.position(self.target,self.anchor,x,y,g,pc=strength[0],phone=strength[1],spread=spread)
             self.next_fix=latest+2
         points=[v for v in self.path if now-v[0]<36]
         result.update(quality="Low" if spread>3 or y<g*.12 else "Moderate",
@@ -183,4 +203,4 @@ class Receiver:
         return dict(position=self.estimate(now,rows),connected=0 < self.last_phone and now-self.last_phone<6,
                     message=self.message,target=self.target,status=self.status,
                     remaining=max(0,math.ceil(30-now+self.capture["start"])) if self.capture else 0,
-                    results=self.results,gap=self.baseline,**rows)
+                    saved=self.saved[0] if self.saved else None,results=self.results,gap=self.baseline,**rows)

@@ -10,15 +10,19 @@ import struct
 from receiver import Receiver
 import math
 import re
+from library import Library
 
 root=Path(os.environ["LOCALAPPDATA"])/"BeaconDesk"
 root.mkdir(exist_ok=True)
-db=sqlite3.connect(root/"history.db", isolation_level=None)
+db=sqlite3.connect(root/"history.db", isolation_level=None, timeout=10)
+db.execute("PRAGMA journal_mode=WAL")
+db.execute("PRAGMA synchronous=FULL")
+library=Library(db,root)
 db.executescript("""
 CREATE TABLE IF NOT EXISTS events(t INTEGER,id TEXT,event TEXT,rssi INTEGER);
 CREATE TABLE IF NOT EXISTS config(data TEXT);
 """)
-row=db.execute("select data from config").fetchone()
+row=db.execute("select data from config where rowid=1").fetchone()
 cfg=json.loads(row[0]) if row else dict(topic=secrets.token_hex(20),salt=secrets.token_hex(),limit=-65,on=False,known={})
 def save():
     db.execute("insert or replace into config(rowid,data) values(1,?)",(json.dumps(cfg),))
@@ -36,6 +40,7 @@ cfg.setdefault("aliases", {})
 cfg.setdefault("verified", [])
 cfg["known"] = {k:v for k,v in cfg["known"].items() if v.strip() and (k in cfg["verified"] or k in {
     r[0] for r in db.execute("SELECT DISTINCT id FROM events WHERE event LIKE 'Wi-Fi %' OR event='Network reachable'")})}
+cfg["verified"]=list(cfg["known"])
 save()
 
 
@@ -59,7 +64,8 @@ def observe(k, device, value, lan=False):
         tracks[k] = Track(dict(first=prev[0], visits=prev[1]) if prev else None)
     track = tracks[k]
     track.sample(time.time(), value, None if lan else cfg["limit"])
-    if lan or track.count == 1:
+    if lan or track.count == 1 or int(track.last) != getattr(track,"saved_second",None):
+        track.saved_second=int(track.last)
         checkpoint(k, track, device)
     return track
 
@@ -165,6 +171,7 @@ def update_clients(directory, clients):
             value = int(signal) if re.fullmatch(r"-[0-9]{1,3}",signal) and -127<int(signal)<0 else None
             if k in tracks and row.get("band") != wifi.get(k,{}).get("band"):
                 tracks[k].samples.clear()
+            library.record(k,source=row.get("link","LAN"),signal=value,band=row.get("band"),state=row["state"],name=row.get("name"))
             observe(k, row, value, True)
         elif row["state"] in ("Offline","Unconfirmed"):
             tracks.pop(k,None)
@@ -237,6 +244,20 @@ if not receiver_file.exists():
     receiver_file.write_text(secrets.token_hex(24),encoding="ascii")
 pixel=Receiver(receiver_file.read_text(encoding="ascii").strip())
 pixel.radios=radio_log
+pixel.library=library
+db.executescript("""
+CREATE TEMP TRIGGER archive_presence AFTER INSERT ON events
+BEGIN
+    INSERT INTO measurements(device,stamp,reading)
+    VALUES(NEW.id,NEW.t,json_object('source','Presence','event',NEW.event,'signal',NEW.rssi));
+END;
+CREATE TEMP TRIGGER archive_signal AFTER INSERT ON radio_observations
+WHEN NEW.source!='PC BLE'
+BEGIN
+    INSERT INTO measurements(device,stamp,reading)
+    VALUES(NEW.ref,NEW.stamp,json_object('source',NEW.source,'mhz',NEW.mhz,'signal',NEW.dbm));
+END;
+""")
 status="Starting"
 delivery="No pushes this session"
 def log(k,event):
@@ -296,6 +317,7 @@ def seen(device,a):
     d.update(last=t,name=a.local_name or device.name or d["name"])
     if t-d.get("loggedAt",0)>=2:
         d["loggedAt"]=t
+        library.record(k,source="PC BLE",signal=a.rssi,name=d["name"])
         db.execute("insert or ignore into radio_observations values(?,?,?,?,?)",("PC BLE",k,int(time.time()),None,a.rssi))
     track = observe(k, d, a.rssi)
     d["r"] = track.filtered
@@ -346,17 +368,26 @@ async def monitor():
                 if cfg["on"] and t>=ready and k not in baseline:
                     ready=t+120
                     asyncio.create_task(push("BeaconDesk: "+("New" if tracks[k].visits==1 else "Returning")+" Bluetooth signal in range. Ref "+k[-4:]+""))
+        if pixel.target:
+            pixel.snapshot()
         await asyncio.sleep(1)
 async def page(req):
     if req.host!="127.0.0.1:18769": raise web.HTTPForbidden()
-    if req.path in ("/dashboard.css","/dashboard.js","/signals.js","/signals.css"):
+    if req.path in ("/dashboard.css","/dashboard.js","/signals.js","/signals.css","/routes.js"):
         return web.FileResponse(Path(__file__).with_name(req.path[1:]),headers={"Cache-Control":"no-store"})
     return web.Response(text=Path(__file__).with_name("index.html").read_text(encoding="utf8").replace("__KEY__",key),content_type="text/html",headers={"Cache-Control":"no-store"})
 async def api(req):
     if req.headers.get("X-Key")!=key: raise web.HTTPForbidden()
     p=await req.json()
+    archived=library.query(p)
+    if archived is not None:
+        return web.json_response(archived,headers={"Cache-Control":"no-store"})
+    if "tile" in p:
+        return await library.imagery(p["tile"])
     if p.get("radioHistory"):
         return web.json_response(radio_log.history())
+    if "restoreTrial" in p:
+        pixel.restore(p["restoreTrial"])
     if "receiver" in p:
         target=p["receiver"]
         if target and target not in devices:
@@ -383,7 +414,7 @@ async def api(req):
     if "lookup" in p:
         query=str(p["lookup"])[:120].strip()
         return web.json_response(dict(vendor=identity.vendor(query),kind=identity.identify(query)[0]))
-    if p and not ("receiver" in p or "measure" in p or "fixPixel" in p): save()
+    if p and not ("restoreTrial" in p or "receiver" in p or "measure" in p or "fixPixel" in p): save()
     if p.get("test"): await push("BeaconDesk test notification")
     def inventory(source):
         return {k:details(k,d) for k,d in source.items()}
@@ -398,13 +429,17 @@ async def background(app):
     tasks.append(asyncio.create_task(asyncio.to_thread(identity.load_registry, root)))
     if "--headless" not in __import__("sys").argv:
         asyncio.get_running_loop().call_later(1,webbrowser.open,"http://127.0.0.1:18769/")
+    tasks.append(asyncio.create_task(library.snapshots()))
     yield
     await phone_runner.cleanup()
     for task in tasks: task.cancel()
     await asyncio.gather(*tasks,return_exceptions=True)
+    for k,track in tracks.items():
+        checkpoint(k,track,devices.get(k) or wifi.get(k,{}))
+    db.close()
 if __name__=="__main__":
     app=web.Application()
-    app.add_routes([web.get("/",page),web.get("/dashboard.css",page),web.get("/dashboard.js",page),web.get("/signals.css",page),web.get("/signals.js",page),web.post("/api",api)])
+    app.add_routes([web.get("/",page),web.get("/dashboard.css",page),web.get("/dashboard.js",page),web.get("/signals.css",page),web.get("/signals.js",page),web.get("/routes.js",page),web.post("/api",api)])
     app.cleanup_ctx.append(background)
     web.run_app(app,host="127.0.0.1",port=18769)
 
