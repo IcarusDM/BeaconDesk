@@ -143,6 +143,16 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
             map_cache.clear()
         return web.json_response({"saved": True})
 
+    def measured(payload):
+        spot = atlas.measured_anchor(payload)
+        if spot:
+            anchor_file.write_text(json.dumps(spot), encoding="utf-8")
+            pixel.home = spot
+            map_cache.clear()
+        return bool(spot)
+
+    pixel.place = measured
+
     async def imagery(request):
         tile = [int(request.match_info[k]) for k in ("z", "x", "y")]
         return await store.imagery(tile, saved_only=request.query.get("cached") == "1")

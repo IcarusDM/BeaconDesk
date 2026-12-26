@@ -187,6 +187,16 @@ class Link(unittest.TestCase):
         self.assertEqual(7, json.loads(reply.body)["ack"])
         self.assertEqual(mac(b"reply", NONCE.encode(), reply.body), reply.headers["X-Proof"])
 
+    def test_only_a_signed_upload_moves_the_server(self):
+        moved = []
+        self.pixel.place = lambda spot: bool(moved.append(spot)) or True
+        body = json.dumps({"points": [], "server": {"lat": 40, "lon": -88, "accuracy": 9}}).encode()
+        finish(self.pixel.phone(Request(body, X_Receiver=KEY)))
+        self.assertEqual([], moved)
+        reply = finish(self.pixel.phone(self.signed(body)))
+        self.assertTrue(json.loads(reply.body)["placed"])
+        self.assertEqual(9, moved[0]["accuracy"])
+
     def test_wrong_proof_is_refused_without_ingest(self):
         changed = self.signed(self.body)
         changed.body = self.body + b" "

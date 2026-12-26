@@ -63,7 +63,11 @@ def read_anchor(path):
     """The fixed PC position the owner placed on the map, or None."""
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
-        return valid_anchor(saved["lat"], saved["lon"])
+        spot = valid_anchor(saved["lat"], saved["lon"])
+        # Placed by the phone: carries the phone's own error. Placed by hand: none.
+        if spot and "accuracy" in saved:
+            return measured_anchor(saved)
+        return spot
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -74,6 +78,18 @@ def valid_anchor(lat, lon):
     if abs(lat) >= 85 or abs(lon) > 180:
         return None
     return dict(lat=float(lat), lon=float(lon))
+
+
+def measured_anchor(payload):
+    """A position the phone measured, if it is good enough to use."""
+    try:
+        spot = valid_anchor(payload["lat"], payload["lon"])
+        accuracy = payload["accuracy"]
+    except (KeyError, TypeError):
+        return None
+    if not spot or type(accuracy) not in (int, float) or not 0 < accuracy <= MAX_ERROR:
+        return None
+    return dict(spot, accuracy=float(accuracy))
 
 
 def anchor_readings(db, tracks, anchor):
@@ -108,13 +124,15 @@ def anchor_readings(db, tracks, anchor):
             if (key, bucket) in near:
                 gaps[key].append(level - near[key, bucket])
     calibrated = len(gaps) >= 3
+    error = anchor.get("accuracy", 4)
+    slack = max(0, error - 10) / 4  # a rougher PC position gets more room
     offset = median(median(v) for v in gaps.values()) if calibrated else 0
     rows = {
         key: dict(
             anchor,
-            accuracy=4,
+            accuracy=max(4, error),
             signal=median(values) - offset,
-            tolerance=5 if calibrated else 10,
+            tolerance=(5 if calibrated else 10) + slack,
         )
         for key, values in levels.items()
     }

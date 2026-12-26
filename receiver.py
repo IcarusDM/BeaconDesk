@@ -18,6 +18,7 @@ class Receiver:
         self.radios=None
         self.fixed=False
         self.home=None  # the PC position placed on the map
+        self.place=None  # saves a position the phone measured beside the PC
         self.path=deque(maxlen=18)
         self.next_fix=0
         self.last_phone = 0
@@ -114,7 +115,9 @@ class Receiver:
                                        elapsedNanos=tick,received=time.time()):
                     self.reading("phone",value)
         answer=dict(ack=ack,held=conflicts or [],session=self.session,mac=self.address)
-        # Only a phone that proved the key learns where the PC is.
+        # Only a phone that proved the key may move the PC or learn where it is.
+        if nonce and self.place and isinstance(p.get("server"),dict):
+            answer["placed"]=self.place(p["server"])
         if nonce and self.home and self.home.get("accuracy",0)<=35:
             answer["home"]=[self.home["lat"],self.home["lon"]]
         reply=json.dumps(answer).encode()

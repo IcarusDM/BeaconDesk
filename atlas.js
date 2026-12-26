@@ -175,8 +175,8 @@ window.atlasView=(()=>{
         name,"",bucket.length>1?bucket.length:first.sample.estimate?"◆":"◌");
     }
     if(model.anchor) {
-      const a=model.anchor, label=a.auto?"Server · ±"+Math.ceil(a.accuracy)+" m":"Server";
-      if(a.auto) ring(a,a.accuracy,"#8fa0c4");
+      const a=model.anchor, label=a.accuracy?"Server · ±"+Math.ceil(a.accuracy)+" m":"Server";
+      if(a.accuracy) ring(a,a.accuracy,"#8fa0c4");
       marker(a,"anchor","anchor","Server · this PC"+(a.auto?" · located by Windows":""),label,"PC");
     }
     if(model.receiver) {

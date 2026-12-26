@@ -167,6 +167,7 @@ public final class RangingService extends Service {
         }
         if(running){
             if(intent!=null && "route".equals(intent.getAction()))toggleRoute();
+            if(intent!=null && "snap".equals(intent.getAction()))ServerSnap.start(this);
             return START_STICKY;
         }
         secret=getSharedPreferences("local",0).getString("sessionKey","");
@@ -198,6 +199,7 @@ public final class RangingService extends Service {
 
     @Override public void onDestroy(){
         if(recording)toggleRoute();
+        ServerSnap.cancel(this);
         running=false;
         generation++;
         if(stats!=null)stats.close();
@@ -383,6 +385,8 @@ public final class RangingService extends Service {
             body.put("radio",stats.snapshot().put("ble",bluetoothBatch()));
             org.json.JSONArray batch=pending();
             body.put("points",batch).put("holdConflicts",true);
+            JSONObject snap=ServerSnap.outgoing();
+            if(snap!=null)body.put("server",snap);
             byte[] upload=body.toString().getBytes(StandardCharsets.UTF_8);
             String nonce=LinkAuth.nonce();
             connection=open("/pixel",nonce);
@@ -411,6 +415,7 @@ public final class RangingService extends Service {
             }
             failures=0;
             if(body.has("rssi"))sentSample=sample;
+            if(snap!=null && reply.optBoolean("placed"))ServerSnap.confirmed(snap);
             org.json.JSONArray home=reply.optJSONArray("home");
             if(home!=null){
                 float lat=(float)home.getDouble(0), lon=(float)home.getDouble(1);

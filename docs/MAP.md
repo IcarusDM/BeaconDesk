@@ -26,6 +26,8 @@ Separate visits yield independent estimates. The ordinary area combines the reta
 
 The server locates itself with Windows Location at start and every 30 minutes, and shows that point with its error ring. A Windows fix worse than 35 m is shown only: it joins no fit and is not sent to the phone. Its own adapter addresses are labelled Server (this PC) in the inventory and map.
 
+In Pixel 1.10, **Set server location here** listens to Android's fused location for 15 seconds while the phone is held beside the PC, averages the best fixes and sends the result in a signed upload. The server saves it with its error, only when that is 35 m or better, and it replaces any earlier point.
+
 **Set server location** stores one point in anchor.json beside the database. It is not part of the archive export. For each radio the Pixel surveyed, the PC readings from the same period join the position fit as one extra fixed receiver. It also counts as a viewing direction, so it can close a side the walk missed. It never creates an estimate on its own: the five-position and coverage rules still apply to the walk. The radio is assumed stationary.
 
 The two antennas hear at different strengths. Readings taken within the same ten seconds while the Pixel is within 15 m of the PC give the difference. With three or more radios compared, the median difference is removed and the PC may still disagree by 5 dB at no cost. Before that it may disagree by 10 dB. A fit that fails with the PC reading falls back to the walk alone.

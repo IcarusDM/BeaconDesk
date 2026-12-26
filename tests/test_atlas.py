@@ -110,6 +110,15 @@ class SurveyTests(unittest.TestCase):
         self.assertIsNone(server.parse_location(""))
         self.assertIsNone(server.parse_location('{"lat":40,"lon":-88,"accuracy":0}'))
 
+    def test_phone_measured_server_position_keeps_its_error(self):
+        self.assertEqual(12.0, atlas.measured_anchor(dict(lat=40, lon=-88, accuracy=12))["accuracy"])
+        for bad in (dict(lat=40, lon=-88), dict(lat=40, lon=-88, accuracy=60), dict(lat=40, lon=-88, accuracy="5")):
+            self.assertIsNone(atlas.measured_anchor(bad))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "anchor.json"
+            path.write_text('{"lat": 40, "lon": -88, "accuracy": 12}')
+            self.assertEqual(12.0, atlas.read_anchor(path)["accuracy"])
+
     def test_one_fixed_point_never_maps_a_transmitter(self):
         radio = [
             dict(lat=40, lon=-88, time=i, accuracy=6, signal=-60 - i % 9, trip="sit") for i in range(60)

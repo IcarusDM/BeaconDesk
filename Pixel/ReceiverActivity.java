@@ -45,6 +45,24 @@ public class ReceiverActivity extends Activity {
         box.setPadding(54,96,54,70);
         box.setBackgroundColor(Color.parseColor("#0d1822"));
         box.addView(line("BeaconDesk",28,"#72ebd4"));
+        box.addView(line("Server location",21,"#76ebca"));
+        box.addView(line("Hold the Pixel next to the server PC, then tap.",14,"#a1bacb"));
+        Button snapButton=new Button(this);
+        snapButton.setOnClickListener(v->{
+            if(RangingService.running)startService(new Intent(this,RangingService.class).setAction("snap"));
+            else start();
+        });
+        box.addView(snapButton);
+        TextView snapInfo=line("",17,"#ffd34d");
+        box.addView(snapInfo);
+        snapButton.post(new Runnable(){
+            @Override public void run(){
+                snapButton.setText(RangingService.running?"Set server location here":"Start receiver first");
+                snapButton.setEnabled(!ServerSnap.busy);
+                snapInfo.setText(ServerSnap.state);
+                if(snapButton.isAttachedToWindow())snapButton.postDelayed(this,500);
+            }
+        });
         box.addView(line("My routes",21,"#76ebca"));
         TextView gpsInfo=line("",22,"#ffffff");
         gpsInfo.setPadding(30,30,30,30);
