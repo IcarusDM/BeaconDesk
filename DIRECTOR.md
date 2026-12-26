@@ -8,6 +8,7 @@ The owner asked the Director to start BeaconDesk and keep it running. This is th
 
 - At the start of every chat, before anything else, run `python serve.py` with `run_in_background` from the main checkout. If it says a keeper is already running, leave that one.
 - At every wake-up and before each report: `python serve.py status`. Both lines should say `up`. If the background task ended or `keeper` is DOWN, start it again at once. Keep one fallback wake-up about an hour out.
+- The keeper also restores the phone's `adb reverse` of port 18770 on authorized devices that have the receiver (owner, 2026-12-26). It does nothing else on a device, and it starts the adb server if that is not running.
 - The keeper restarts a monitor that exits or stops answering. A monitor already running from somewhere else is watched and left alone; the keeper takes over if it goes away. Never kill it unless the owner says to switch.
 - `dashboard` DOWN for two checks, or the keeper ending three times in ten minutes: read the end of `logs/monitor.log` for the error only, never copy device names or locations into briefs or files, give Core the fix, and tell the owner.
 - Don't open or fetch the dashboard page: it shows real data and carries a session key. Status is the only check.

@@ -7,16 +7,21 @@
 A monitor that is already running (started some other way) is watched, never
 killed; if it goes away the keeper starts this checkout's monitor. Before this
 code first opens an older history database, a copy is saved beside it.
+While it runs, the keeper also restores the phone's link: see restore_phone_link.
 The dashboard page carries a session key: nothing here prints or stores it.
 """
 from contextlib import closing
+from functools import partial
 from pathlib import Path
 import os
 import re
+import shutil
 import socket
 import sqlite3
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import urllib.request
 
@@ -27,6 +32,7 @@ URL, PORT, LOCK_PORT = "http://127.0.0.1:18769/", 18769, 18799
 COMMAND = [sys.executable, "-u", str(ROOT / "monitor.py"), "--headless"]
 DATA = Path(os.environ.get("LOCALAPPDATA", ROOT)) / "BeaconDesk"
 SECRET = re.compile(r"TOKEN|SECRET|PASSW|CREDENTIAL|API_?KEY|ANTHROPIC|OPENAI|CLAUDE|^GH_|^GITHUB_", re.I)
+LINK, PACKAGE, LINK_S, ADB_TIMEOUT_S = "tcp:18770", "local.beacondesk.receiver", 30, 20
 GRACE_S, CHECK_S, MISSES, HEALTHY_S, MAX_WAIT_S, LOG_MAX = 30, 5, 3, 60, 60, 5_000_000
 
 
@@ -86,10 +92,79 @@ def kill_child_with_me():
     k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
     job = k.CreateJobObjectW(None, None)
     info = Extended()
-    info.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    # KILL_ON_JOB_CLOSE, and BREAKAWAY_OK so that only adb (see adb_run) may leave the job.
+    info.basic.flags = 0x2000 | 0x800
     k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
     if not k.AssignProcessToJobObject(job, k.GetCurrentProcess()):
         say("warning: the monitor may outlive this keeper if it is killed")
+
+
+def child_env():
+    return {k: v for k, v in os.environ.items() if not SECRET.search(k)}
+
+
+def find_adb():
+    """The adb that Pixel/connect.py uses, or None."""
+    fallback = Path.home() / "Downloads" / "platform-tools" / "adb.exe"
+    return shutil.which("adb") or (str(fallback) if fallback.exists() else None)
+
+
+def adb_run(adb, *args):
+    """Run one adb command and return (exit code, output).
+
+    Any adb command may start the long-lived adb server. It must outlive the
+    keeper, so adb breaks away from the job. Output goes to a file because a
+    server holding an inherited pipe would hang the read past the timeout.
+    """
+    flags = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    with tempfile.TemporaryFile() as out:
+        code = subprocess.run([adb, *args], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL,
+                              cwd=Path(adb).parent, env=child_env(), timeout=ADB_TIMEOUT_S,
+                              creationflags=flags).returncode
+        out.seek(0)
+        return code, out.read().decode("utf-8", "replace")
+
+
+def restore_phone_link(run):
+    """Forward the phone's port 18770 to this PC wherever it is missing.
+
+    Only devices that adb already lists as authorized and that have the receiver
+    installed. run(*args) is adb_run. Returns how many forwards were added.
+    """
+    code, listing = run("devices")
+    if code:
+        return 0
+    added = 0
+    for line in listing.splitlines():
+        serial, tab, state = line.partition("\t")
+        if not tab or state.strip() != "device":
+            continue
+        try:
+            code, found = run("-s", serial, "shell", "pm", "path", PACKAGE)
+            if code or not found.startswith("package:"):
+                continue
+            # --no-rebind fails, changing nothing, while the port is already forwarded.
+            if run("-s", serial, "reverse", "--no-rebind", LINK, LINK)[0] == 0:
+                added += 1
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return added
+
+
+def link_once():
+    try:
+        adb = find_adb()
+        if adb and restore_phone_link(partial(adb_run, adb)):
+            say("restored the phone link on port 18770")
+    except Exception:
+        pass  # never logged: adb errors carry device serials and addresses
+
+
+def watch_phone():
+    """Runs on its own thread, so a slow adb never delays monitor supervision."""
+    while not STOP.exists():
+        link_once()
+        time.sleep(LINK_S)
 
 
 def start():
@@ -97,9 +172,8 @@ def start():
     log = LOGS / "monitor.log"
     if log.exists() and log.stat().st_size > LOG_MAX:
         log.replace(LOGS / "monitor.old.log")
-    env = {k: v for k, v in os.environ.items() if not SECRET.search(k)}
     with open(log, "ab") as out:
-        process = subprocess.Popen(COMMAND, cwd=ROOT, env=env, stdout=out, stderr=out)
+        process = subprocess.Popen(COMMAND, cwd=ROOT, env=child_env(), stdout=out, stderr=out)
     say(f"monitor started, pid {process.pid}")
     return process
 
@@ -190,6 +264,7 @@ def main():
     kill_child_with_me()
     STOP.unlink(missing_ok=True)
     say(f"keeper running from {ROOT}")
+    threading.Thread(target=watch_phone, daemon=True).start()
     keep(lock)
     STOP.unlink(missing_ok=True)
     say("keeper stopped")
