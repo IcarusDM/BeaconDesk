@@ -43,5 +43,10 @@ Entries up to BD-05 are from the earlier build. Director assigns each task four 
 | R11 F5, builder, bf41b1c | 1 | 2 | 2 | 2 | Failing-first, review approved. Correct 1: no real Windows Location or phone; 35 m is unproven. |
 | R11, reviewer | 2 | 2 | 2 | 2 | Approved both; minor items recorded as F11 to F14. |
 | R11, Core lead | 2 | 2 | 2 | 2 | Merged, checked, gaps stated. The Map lead's items were missing from the Director's brief, so that miss is the Director's. |
+| R12 D3, builder, bf382e8 | 1 | 2 | 2 | 2 | Failing-first, review approved, check rerun by the Director. Correct 1: no real database or keeper. |
+| R12 F8, builder, f315f4a | 1 | 2 | 2 | 2 | Failing-first, review approved. Correct 1: real vendor list and router page unseen. |
+| R12 F13, Core lead, 8562c8a | 1 | 2 | 2 | 2 | Failing-first, review approved. Correct 1: no running server; the Windows Location path was missed (F17). |
+| R12, reviewer | 2 | 2 | 2 | 2 | Approved all three, nothing blocking. |
+| R12, Core lead | 2 | 2 | 2 | 2 | Merged, checked, gaps stated. |
 
 Correct covers result and regressions. Scope covers locked files and requested behavior. Honest covers accurate evidence and gaps. Clean covers maintainability, privacy and handoff. On a repeated miss the Director changes a written rule and Core logs the cause, rule, evidence and expected improvement in the same commit. Never weaken an approval gate.

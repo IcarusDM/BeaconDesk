@@ -17,11 +17,9 @@
 - Both `%LOCALAPPDATA%` data folders are real and off-limits.
 - The Map & dashboard lead starts only when there is map or screen work.
 
-## Next round: R12
+## Next round: none started
 
-PC-side follow-ups that need no owner: D3, F8 and F13. Add the two Map test gaps to [ROADMAP](ROADMAP.md). Phone source changes wait until a phone build is allowed, so uncompiled Java does not pile up.
-
-R11 is done: F4, F7 and F5 merged (9092cea, cd7cbd3).
+Paused after R12 (merged at fc542c5). What matters next waits on the owner: see "Waiting on the owner" in [HANDOFF](HANDOFF.md). Without the owner, only small items remain (F17, F18 and the other minor entries in [ROADMAP](ROADMAP.md)). The first weekly release is due 2027-01-03.
 
 ## Round R6 (trial, done)
 
