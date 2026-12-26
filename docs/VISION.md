@@ -14,7 +14,7 @@ One observation describes one receiver hearing one signal at one time. An endpoi
 
 ## Development rule
 
-Update the relevant files under docs in the same commit as each feature. Record the input contract, identity consequences, display behavior, verification and remaining gaps. Keep Markdown under docs.
+Update the relevant files under docs in the same commit as each feature. Record the input contract, identity consequences, display behavior, verification and remaining gaps. Keep product Markdown under docs; `CLAUDE.md`, `AGENTS.md` and the role files stay at the root.
 
 
 ## Spatial evidence

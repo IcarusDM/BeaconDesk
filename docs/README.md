@@ -60,3 +60,7 @@ The blue circle shows the Pixel's accuracy. A diamond and ring indicate an estim
 The server PC places itself on the map from Windows Location. To pin it, hold the paired Pixel beside the PC and tap **Set server location here** (app 1.10), or click **Set server location** on the dashboard and then the spot on the map. The phone app (1.9) shows GPS quality and the next spot to walk to.
 
 Drag to pan. Use the wheel, arrows, fit and zoom controls. In **Layers**, enable individual overlays or use offline tiles only. The map loads visible imagery from [USGS The National Map](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) when online, and close views from [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9). The tile numbers reveal the approximate area being viewed. Device IDs and measurements stay on this PC. See [Map evidence](MAP.md) for accuracy rules, confidence and scoring.
+
+## Working with agents
+
+Open a chat at the repository root; [DIRECTOR.md](../DIRECTOR.md) runs it. Rules are in [CLAUDE.md](../CLAUDE.md), current goals in [NEXT](NEXT.md), releases in [RELEASE](RELEASE.md). `check.py` needs Node 22.13 or later.
