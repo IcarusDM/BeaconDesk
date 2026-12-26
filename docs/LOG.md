@@ -3,7 +3,7 @@
 ## Agent chain restored for the current build, 2026-12-26
 
 - Role files rewritten from the `radar-mapping` set for the current ports, files and data folder. The owner approved the chain and its nine recommendations in chat.
-- Rule change: `check.py` blocks Python file access outside its scratch folder and Python install, and runs Node with read access to the scratch folder only. Why: hiding the environment did not stop opening a real file by path. Expected: a careless test cannot read real data or keys. `tests/test_check.py` failed first (the outside path was reachable). It guards against accidents, not hostile code.
+- Rule change: `check.py` blocks Python file access outside its scratch folder and Python install, and runs Node with read access to the scratch folder only. Why: hiding the environment did not stop opening a real file by path. Expected: a careless test cannot read real data or keys. `tests/test_check.py` failed first (the outside path was reachable). It guards against accidents, not hostile code. Review found `shutil.copy2`, `os.utime` and process spawning unguarded; fixed, with a test that failed first.
 - Entries below up to BD-05 describe the earlier build.
 
 

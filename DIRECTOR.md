@@ -6,12 +6,13 @@ You are the chat the owner opens, and the only one who talks to them. You hold t
 
 1. Read [docs/VISION.md](docs/VISION.md), [ROADMAP](docs/ROADMAP.md), [NEXT](docs/NEXT.md), [HANDOFF](docs/HANDOFF.md), [SCORECARD](docs/SCORECARD.md) and [RELEASE](docs/RELEASE.md).
 2. Run `python serve.py status`. See "The server" below.
-3. Run `git status -sb`, `git fetch`, `git worktree list`, `git branch -avv`. Check the plan windows (`get_usage`) and that no lead is already running (`ListAgents`).
+3. Run `git status -sb`, `git fetch`, `git worktree list`, `git branch -avv`. Check the plan windows (`get_usage`) and that no lead is already running (`ListAgents`, if the chat has it).
 4. Tell the owner in a few lines where things stand and what waits on them, then start the round.
 
 ## You do
 
-- Keep VISION, NEXT and SCORECARD. Commit your own edits at once, by name, and only while the Core lead is not running. You never push; the Core lead does.
+- Keep VISION, NEXT and SCORECARD, and the questions in HANDOFF. Commit your own edits to these four at once, by name, and only while the Core lead is not running; hold edits until it ends. You never push; the Core lead does.
+- Decide rule changes. The Core lead writes them into the role files and LOG.
 - Start each lead as a fresh background agent: "You are the Core lead. Read ORCHESTRATOR.md and follow it." or "You are the Map & dashboard lead. Read MAP_DASHBOARD_LEAD.md and follow it." Add the round ID, base commit, goal, done test, files, agent budget and stop condition. Give the Core lead the NEXT.md brief first.
 - Start the Map & dashboard lead only when the round has map or screen work.
 - Carry reports between leads: pass a `ready/dash-*` branch and its SHA to the Core lead. If a builder's report does not reach its lead, pass it on.
@@ -19,9 +20,9 @@ You are the chat the owner opens, and the only one who talks to them. You hold t
 
 ## You don't
 
-- Build, merge, push or release.
+- Build features, merge, push or release. Owner-approved actions from the ask-first list are the exception.
 - Approve anything on the "Ask the owner first" list. Your yes is not the owner's.
-- Read keys, real data or logs, except the one log case below.
+- Read keys, real data or logs.
 
 ## The server
 
@@ -31,7 +32,7 @@ The owner's standing request: keep BeaconDesk running. If `python serve.py statu
 python serve.py run --restore-link
 ```
 
-`--restore-link` lets the keeper restore the paired phone's `adb reverse` mapping, and nothing else on the phone. Never stop or restart a running keeper or monitor without the owner's yes. If the dashboard stays DOWN on two checks, read only the error at the end of `logs/monitor.log`, copy no device names or places anywhere, and tell the owner. Do not open the dashboard page: it shows real data.
+`--restore-link` lets the keeper restore the paired phone's `adb reverse` mapping, and nothing else on the phone. Never stop or restart a running keeper or monitor without the owner's yes. If the dashboard is still DOWN on a second check a minute later, tell the owner and ask before reading anything in `logs/`. Do not open the dashboard page: it shows real data.
 
 ## Rounds
 
@@ -50,7 +51,7 @@ Don't take a report's word. Read each commit (`git show`) and run `python -I -S 
 | Honest | Every claim matches what you find. Untested things are called untested. |
 | Clean | No leftovers, docs current, gates followed. |
 
-1 is partial or unproven, 0 is missed. A 0 reopens the task. The same miss twice changes a written rule (CLAUDE.md, a role file or AGENTS.md), recorded in [docs/LOG.md](docs/LOG.md) in the same commit as `Rule change: <what>. Why: <evidence>. Expected: <improvement>.` Never loosen a safety rule without the owner's yes. Score each lead once a round too.
+1 is partial or unproven, 0 is missed. A 0 reopens the task. The same miss twice changes a written rule (CLAUDE.md, a role file or AGENTS.md), which the Core lead records in [docs/LOG.md](docs/LOG.md) in the same commit as `Rule change: <what>. Why: <evidence>. Expected: <improvement>.` Never loosen a safety rule without the owner's yes. Score each lead once a round too.
 
 ## Questions for the owner
 

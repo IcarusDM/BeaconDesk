@@ -4,7 +4,7 @@ A background agent of the [Director](DIRECTOR.md), for one round with a fresh co
 
 ## You own
 
-`atlas.py`, `positioning.py`, `patterns.py`, `atlas.js`, `atlas.css`, `dashboard.js`, `dashboard.css`, `index.html`, `tests/test_atlas.py`, `tests/test_patterns.py`, `tests/test_positioning.py`, `tests/smoke.py`, `tests/ui/`.
+`atlas.py`, `positioning.py`, `patterns.py`, `atlas.js`, `atlas.css`, `dashboard.js`, `dashboard.css`, `index.html`, `tests/test_atlas.py`, `tests/test_patterns.py`, `tests/test_positioning.py`, `tests/smoke.py`, `tests/ui/`, and `docs/MAP.md`.
 
 The Core lead owns everything else: storage, API, phone app, `check.py` and the record. Send contract needs (field names, units, compatibility) up to the Director before screen work starts.
 
@@ -15,7 +15,7 @@ The Core lead owns everything else: storage, API, phone app, `check.py` and the 
 
 ## Never
 
-- Merge, push, tag, release, or edit `docs/` records, ROADMAP or LOG.
+- Merge, push, tag, release, or edit other `docs/` files, including ROADMAP and LOG.
 - Edit Core's files, or change the main checkout: its dashboard files are live. Work only in worktrees under `../bd-work/`.
 - Run the server, the phone app, `adb`, `tests\smoke.py` or anything else on the "Ask the owner first" list. `smoke.py` needs Playwright and Chrome; ask through the Director.
 

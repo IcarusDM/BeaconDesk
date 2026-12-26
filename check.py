@@ -90,7 +90,7 @@ PYTHON = tuple({Path(os.path.realpath(p)) for p in (sys.base_prefix, sys.base_ex
 FILE_EVENTS = {'os.listdir': (1, False), 'os.scandir': (1, False), 'os.mkdir': (1, True),
                'os.remove': (1, True), 'os.rmdir': (1, True), 'os.chmod': (1, True),
                'os.truncate': (1, True), 'os.rename': (2, True), 'os.link': (2, True),
-               'os.symlink': (2, True)}
+               'os.symlink': (2, True), 'os.utime': (1, True)}
 def guard(name, writes):
     if isinstance(name, int):
         return  # an already open descriptor
@@ -104,11 +104,16 @@ def guard(name, writes):
 def block(event,args):
     if event=='open':
         guard(args[0], bool(args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC)))
+    elif event=='_winapi.CopyFile2':
+        # shutil.copy2 copies through Windows without opening a Python file.
+        guard(args[0], False)
+        guard(args[1], True)
     elif event in FILE_EVENTS:
         count, writes = FILE_EVENTS[event]
         for name in args[:count]:
             guard(name, writes)
-    if event.startswith(('socket.', 'subprocess.', 'os.system', 'os.startfile')):
+    if event.startswith(('socket.', 'subprocess.', 'os.system', 'os.startfile', 'os.spawn',
+                         'os.exec', '_winapi.CreateProcess')):
         raise RuntimeError('External access forbidden')
     if event=='sqlite3.connect' and args[0]!=':memory:' and not in_scratch(args[0]):
         raise RuntimeError('Only in-memory or scratch archives allowed')
