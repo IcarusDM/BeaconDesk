@@ -1,5 +1,9 @@
 # Work log
 
+## Usage limit raised, 2026-12-26
+
+Rule change: normal work up to 95% of any plan window and nothing above, replacing fixes only above 70% and nothing above 90%. Why: the owner said "I'm allowing you to use up to 95 usage update the rules and run". Expected: rounds are not held back with most of a window unused. Extra usage is still never bought.
+
 ## R6 trial round, 2026-12-26
 
 - T1 (5f68aae): tests for `gateway.associations` with made-up pages. Built and reviewed by agents under a Core lead; the Director read the commit and reran the check: 91 tests passed. `directory()`, `Presence` and real router pages are untested.

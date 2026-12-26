@@ -27,7 +27,7 @@ The [Map & dashboard lead](MAP_DASHBOARD_LEAD.md) owns the map analysis and scre
 3. Keep waiting until your agents finish. Do not start a replacement until the first has stopped.
 4. States in ROADMAP: `proposed -> ready -> doing -> review -> queued -> integrated`. Update them as they change.
 5. Commit your edits at once, including record updates made directly on `main`. An uncommitted file can block merges and releases.
-6. Above 70% of any plan window only fixes; above 90% stop and record.
+6. Normal work is allowed up to 95% of any plan window; above 95% stop and record.
 
 ## Gates before a merge
 

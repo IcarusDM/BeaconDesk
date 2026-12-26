@@ -9,6 +9,7 @@
 
 ## Standing owner decisions (2026-12-26)
 
+- Plan usage: normal work up to 95% of any window, nothing above it. Never buy extra usage.
 - Core merges to `main` and pushes after the check and a full diff read, with review for sensitive work.
 - Phone builds and installs, server stop and restart, and real data stay ask-first. The Director starts the server if it is down.
 - Weekly release, Sunday 18:00.

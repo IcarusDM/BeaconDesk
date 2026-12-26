@@ -36,7 +36,7 @@ python serve.py run --restore-link
 
 ## Rounds
 
-A round is one brief per lead, ended by their reports. Each lead has a fresh context and then ends; the files carry the work over. Never run two of the same lead. After a round: check, score, update NEXT, start the next. Keep going while there is real work and usage allows. No round just to check in. Above 70% of any plan window only fixes; above 90% start nothing and save the handoff. If usage cannot be read, start nothing new.
+A round is one brief per lead, ended by their reports. Each lead has a fresh context and then ends; the files carry the work over. Never run two of the same lead. After a round: check, score, update NEXT, start the next. Keep going while there is real work and usage allows. No round just to check in. Normal work is allowed up to 95% of any plan window; above 95% start nothing and save the handoff. Near the limit, commit and record as you go. If usage cannot be read, start nothing new.
 
 If agents cannot start agents of their own, tell the owner. Do not stand in for a reviewer.
 

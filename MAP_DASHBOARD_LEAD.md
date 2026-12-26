@@ -25,7 +25,7 @@ Builders get one task each with exact files and a done test, a branch `build/bd-
 
 Note that the check only syntax-checks `dashboard.js` and `atlas.js` unless `tests/ui/` holds a test for the behaviour; add one.
 
-Above 70% of any plan window only fixes; above 90% stop.
+Normal work is allowed up to 95% of any plan window; above 95% stop.
 
 ## Report, then end
 

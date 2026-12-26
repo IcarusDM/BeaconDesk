@@ -51,7 +51,7 @@ Never run as a check, and never without the owner's yes: `Start.cmd`, `python mo
 - Do not take a report's word: read the commit. Say plainly what was not tested.
 - Keep GPS, Bluetooth and Wi-Fi evidence distinct. Never derive exact coordinates or direction from signal strength. Keep original readings and uncertainty.
 - No uploads of real data, images, backups, logs or signed builds.
-- Above 70% of any plan window only fixes; above 90% nothing. Never buy extra usage. Check with `get_usage`; if you cannot, use your superior's figure.
+- Normal work is allowed up to 95% of any plan window; above 95% nothing (owner, 2026-12-26). Never buy extra usage. Check with `get_usage`; if you cannot, use your superior's figure.
 
 ## Ask the owner first
 
