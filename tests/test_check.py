@@ -1,5 +1,7 @@
 """check.py must keep tests away from files outside its scratch folder."""
+import _ctypes
 import _winapi
+import ctypes
 import os
 import shutil
 import unittest
@@ -32,6 +34,22 @@ class GuardTests(unittest.TestCase):
         probe.unlink()
         with open(os.__file__, "rb") as library:
             self.assertTrue(library.read(1))
+
+    def test_the_native_wifi_library_cannot_be_loaded(self):
+        # Only loads are attempted. No wlanapi function is ever looked up or called.
+        full = os.path.join(os.environ["SYSTEMROOT"], "System32", "wlanapi.dll")
+        names = ("wlanapi.dll", "wlanapi", "WlanAPI.DLL", "wlanapi.dll.", "wlanapi.dll. .",
+                 "wlanapi.dll ", full, full[:-4], full.replace(os.sep, "/"),
+                 "\\\\?\\" + full, full + "::$DATA", "C:wlanapi.dll")
+        for name in names:
+            for load in (ctypes.WinDLL, ctypes.CDLL, _ctypes.LoadLibrary):
+                with self.subTest(name=name, load=load.__name__):
+                    with self.assertRaisesRegex(RuntimeError, "wlanapi"):
+                        load(name)
+
+    def test_other_libraries_still_load(self):
+        for name in ("kernel32", "kernel32.dll", "iphlpapi.dll"):
+            self.assertTrue(ctypes.WinDLL(name)._handle)
 
 
 if __name__ == "__main__":

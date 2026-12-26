@@ -115,6 +115,12 @@ def block(event,args):
     if event.startswith(('socket.', 'subprocess.', 'os.system', 'os.startfile', 'os.spawn',
                          'os.exec', '_winapi.CreateProcess')):
         raise RuntimeError('External access forbidden')
+    if event=='ctypes.dlopen' and args[0] is not None:
+        # A test that forgot to fake wlanapi would scan the real radio. Windows ignores case,
+        # trailing dots and spaces, and allows a drive or ::$DATA around the name.
+        leaf = os.fsdecode(args[0]).lower().replace(chr(92), '/').split('/')[-1]
+        if any(p.rstrip('. ').removesuffix('.dll').rstrip('. ') == 'wlanapi' for p in leaf.split(':')):
+            raise RuntimeError('Loading wlanapi is forbidden in the check')
     if event=='sqlite3.connect' and args[0]!=':memory:' and not in_scratch(args[0]):
         raise RuntimeError('Only in-memory or scratch archives allowed')
 sys.addaudithook(block)
