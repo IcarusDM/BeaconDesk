@@ -44,6 +44,19 @@ def parse_location(text):
     return dict(spot, accuracy=accuracy, auto=True)
 
 
+def settle(held, new):
+    """The automatic fix to keep: the held one unless the new one shows a move or is much better.
+
+    A shifted anchor restarts the phone's walking guide, so jitter must not move it.
+    """
+    if held is None:
+        return new
+    moved = atlas._distance((held["lat"], held["lon"]), (new["lat"], new["lon"])) > max(35, new["accuracy"])
+    # 35 m is the roughest point receiver.py sends to the phone.
+    better = new["accuracy"] < held["accuracy"] / 2 or new["accuracy"] <= 35 < held["accuracy"]
+    return new if moved or better else held
+
+
 async def addresses():
     return parse_addresses(await asyncio.to_thread(_run, ["getmac", "/fo", "csv", "/nh"]))
 
