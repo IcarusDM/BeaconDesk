@@ -17,9 +17,11 @@
 - Both `%LOCALAPPDATA%` data folders are real and off-limits.
 - The Map & dashboard lead starts only when there is map or screen work.
 
-## Next round: R7
+## Next round: R8
 
-Goal 1: G1 and G2 in [ROADMAP](ROADMAP.md). G1 includes two gaps found in T1: the text-cleanup and MAC full-match cases in `tests/test_gateway.py` do not catch a broken parser.
+Clear the R7 HOLD on live code first: F3 (cross-site imagery requests), F1 (null checks in the phone upload, source only) and S3 (the check refuses `wlanapi`). See [ROADMAP](ROADMAP.md) and the G2 findings in [LOG](LOG.md). D1 (goal 2) and G3 follow; F4 and F7 wait for a map round.
+
+R7 is done: G1 merged (da99da5), G2 recorded with a HOLD.
 
 ## Round R6 (trial, done)
 
