@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c141e">
+<meta name="mobile-web-app-capable" content="yes">
+<title>BeaconDesk · Presence</title>
+<link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/signals.css">
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><i></i>BeaconDesk</div>
+  <nav><button data-tab="live" class="active">Live radar</button><button data-tab="signals">Radio</button><button data-tab="pixel">Pixel</button><button data-tab="devices" class="phoneOnly">Devices</button><button data-tab="history">Activity</button><button data-tab="settings">Settings</button></nav>
+  <span id="status">Connecting</span>
+</div></header>
+<main>
+<section id="live">
+  <div class="heading"><h1>Presence overview</h1><small id="source"></small></div>
+  <div id="metrics"></div>
+  <div class="panel radioPanel" style="padding:14px 20px">
+    <div class="heading"><h2>Drone Remote ID</h2><small>PC · Bluetooth LE</small></div>
+    <button class="tag" data-tab="signals">View radio survey →</button><div id="ridState" style="margin:6px 0" aria-live="polite">Waiting for scanner…</div>
+    <small>Checks for OpenDroneID broadcast frames. A match shows a nearby transmission. Aircraft identity and flight status are unverified.</small>
+  </div>
+  <div class="grid">
+    <div class="scope panel">
+      <div class="heading"><h2>Signal radar</h2><div class="tabs" id="receivers"><button class="active">PC · BLE</button><button>Router · Wi-Fi</button></div></div>
+      <div id="radar"></div>
+      <div class="key"><span>● Selected</span><span>● Unknown</span><span>● Trusted</span></div>
+      <small id="radarNote"></small>
+    </div>
+    <div class="panel inspector">
+      <div class="heading"><h2>Device details</h2><small id="ref"></small></div>
+      <div id="details"></div>
+      <div id="actions"></div><button class="phoneOnly" id="showInventory" data-tab="devices">View device list →</button>
+    </div>
+  </div>
+  <div class="panel inventory" id="inventoryPanel">
+    <div class="heading"><h2>Device inventory</h2><input aria-label="Search devices" id="search" type="search" placeholder="Search name, MAC or IP"></div>
+    <div id="filters" class="tabs" aria-label="Device filters"><button class="active">All</button><button>Unknown</button><button>New</button><button>Bluetooth</button><button>Wi-Fi</button><button>Wired</button><button>Offline</button></div>
+    <div class="scroll"><table><thead><tr><th>Device</th><th>Source</th><th>Presence</th><th>Time seen</th><th>Last reading</th><th>Est. range</th><th>Signal trend</th><th>Review</th></tr></thead><tbody id="list"></tbody></table></div>
+    <small>New highlights first observations for two minutes after the startup baseline. Review scores prioritize unknown devices. Select a row to inspect it.</small>
+  </div>
+  <div class="panel"><h2>Unknown signal activity</h2><p>Recent detections, range changes and Wi-Fi arrivals or departures.</p><div id="arrivals"></div></div>
+  <div class="panel"><h2>Device lookup</h2><form id="lookup"><input required id="term" maxlength="120" placeholder="MAC, prefix or model name"><button>Look up</button></form><p id="answer"></p>
+  <small>Bluetooth addresses may rotate. Nearby signals can come from the same device. A new signal alone can’t establish a person’s arrival.</small></div>
+</section>
+<section id="history" hidden><h1>Presence history</h1>
+<div class="panel"><h2>Last visits</h2><p>Up to 120 addresses seen in the past seven days. A restart begins another observation.</p>
+<div class="scroll"><table><thead><tr><th>Device</th><th>Source</th><th>First seen</th><th>Last reading</th><th>Last duration</th><th>Visits</th></tr></thead><tbody id="visits"></tbody></table></div></div>
+<div class="panel"><h2>Recent activity</h2><div id="events"></div></div></section>
+<section id="settings" hidden><h1>Settings</h1>
+<div class="panel"><h2>Phone alerts</h2><p>Subscribe in ntfy on ntfy.sh. Anyone with this topic can read and post alerts. Messages include a short reference.</p>
+<code id="topic"></code> <button id="copy">Copy topic</button><p><button id="test">Send test</button> <button id="bleAlert"></button> <button id="lanAlert"></button></p><small id="delivery"></small>
+<p>Bluetooth requires sustained readings above the threshold and has a two-minute cooldown. Wi-Fi alerts cover unknown joins and departures. Two missing polls confirm a departure.</p>
+<label>Bluetooth threshold <input id="limit" type="range" min="-95" max="-35"> <output id="dbm"></output> dBm</label></div>
+<div class="panel"><h2>Trusted network devices</h2><p>Confirm the identity of a connected device and give it a name to trust it. Bluetooth nicknames are labels only.</p><div id="trusted"></div></div>
+<div class="panel"><h2>How to read the radar</h2><p>Each ring shows approximate distance from the selected receiver. Angles space out the dots. The shaded band shows how much the estimate changes with signal noise and possible transmit power differences. Walls, antennas and reflections can push the true distance outside that band.</p><p>For calibration, place a device at a measured distance from its receiver. Wait for steady readings, select the device and choose Calibrate. Wi-Fi calibration applies to its current band. Signal trends compare recent groups of readings. Body position and obstructions can change those readings even when the device stays still.</p></div>
+</section>
+<section id="signals" hidden>
+ <div class="heading"><h1>Radio survey</h1><small id="scanAge">Waiting for Windows</small></div>
+ <div id="radioTotals"></div>
+ <div class="panel">
+   <div class="heading"><h2>Wi-Fi channel activity</h2><small>Decoded access points · Last 3 minutes</small></div>
+   <div id="bandGraph"></div>
+   <div class="key"><span>● PC</span><span>● Pixel</span><span>Outline · shared with DJI bands</span></div>
+   <small>Columns count unique radios on each receiver, grouped by center frequency. Nearby routers share these bands with drones.</small>
+ </div>
+ <div class="panel">
+   <div class="heading"><h2>Observed Wi-Fi radios</h2><button id="exportRadio">Export local CSV</button></div>
+   <p id="scanDetail"></p>
+   <div class="rfControls"><input type="search" id="radioSearch" placeholder="Filter by network, ref or MHz" aria-label="Filter Wi-Fi radios">
+     <select id="rfSelect" aria-label="Receiver"><option>Both receivers</option><option>PC only</option><option>Pixel only</option><option>Seen by both</option></select>
+     <select id="rfBand" aria-label="Wi-Fi band"><option>All bands</option><option>2.4 GHz</option><option>5 GHz</option><option>6 GHz</option></select>
+   </div>
+   <div id="rfRows"></div><p id="rfCount"></p>
+   <small>Short references match access points between receivers. Each plot uses fresh samples. Wi-Fi access points and router clients can overlap. A blank reading means a receiver has no recent sample.</small>
+ </div>
+ <div class="panel">
+   <div class="heading"><h2>Cellular · Pixel</h2><small id="cellNote"></small></div>
+   <div id="cellRows"></div>
+   <p>Android reports some serving and neighboring cells. Band and channel numbers are modem readings. Cells can share a tower.</p>
+ </div>
+ <div class="panel"><div class="heading"><h2>Aircraft broadcast</h2><small>Unauthenticated Remote ID</small></div><div id="flightPlot"></div></div>
+ <div class="panel"><h2>Frequency reference</h2><p>DJI Mini 5 Pro lists 2400–2483.5 and 5725–5850 MHz for transmission. DJI Avata 360 also lists 5170–5250 MHz where permitted. Detected Wi-Fi center frequencies are indicators of band usage only.</p>
+ <p>PC · BLE listens continuously. Windows Wi-Fi results are read every 2 seconds, with scan requests every 20 seconds. Android can throttle new scans. The displayed age comes from the radio measurement.</p>
+ <small>Local log · 24 hours. Export includes the latest 5,000 observations. Wi-Fi references are hashed on the PC. Bluetooth advertising channel, raw RF and transmitter power may be unavailable.</small></div>
+</section>
+<section id="pixel" hidden>
+ <div class="heading"><h1>Pixel receiver</h1><span id="linkState" class="tag">Waiting for phone</span></div>
+ <p id="linkHint">Run Connect Pixel.cmd on this PC and start the receiver on your phone.</p>
+ <div class="panel">
+   <h2>Test signal</h2>
+   <p>Choose a stationary BLE transmitter that you can move between test positions. Keep the receivers fixed.</p>
+   <select id="transmitter" aria-label="Bluetooth test device"></select>
+   <button id="chooseTarget" class="primary">Listen</button> <button id="endTrial">End session</button>
+   <p id="testSignal"></p>
+   <div class="numbers" id="readouts"></div>
+   <div id="movementBox" class="panel"><div class="heading"><b id="anchorMotion">Pixel motion</b><button type="button" id="anchorLock">Confirm stationary Pixel</button></div>
+   <p id="bearingHint"></p><small>Use a test device you own. Keep the PC and Pixel fixed, enter their spacing and calibrate. If the phone moves, reposition it and confirm again. Signal changes can have other causes.</small></div>
+   <div id="lineView"></div>
+   <small id="lineHint"></small>
+ </div>
+ <div class="panel">
+   <h2>Accuracy test</h2>
+   <p>Measure the three distances in feet. Record one calibration point, then move the transmitter to different measured spots for independent tests.</p>
+   <form id="accuracyForm">
+     <div class="distances">
+       <label>PC to Pixel<input required id="gap" type="number" step="0.1" min="1" max="150" value="10"></label>
+       <label>PC to signal<input required id="pcFeet" type="number" step="0.1" min="1" max="150"></label>
+       <label>Pixel to signal<input required id="phoneFeet" type="number" step="0.1" min="1" max="150"></label>
+     </div>
+     <p><button id="train" class="primary">Calibrate · 30s</button> <button id="trial">Test · 30s</button></p>
+   </form>
+   <p id="trialStatus"></p><small id="trialError"></small>
+   <div id="report"></div>
+   <small>Each result uses the median signal over 30 seconds. Calibration and tests last until you stop, select another transmitter, or restart BeaconDesk.</small>
+ </div>
+ <div class="panel"><h2>Connection guide</h2>
+ <p>For cable-free setup, use Wireless Pixel.cmd with both devices on your home Wi-Fi. Tap Start Bluetooth receiver. The ongoing notification lets you stop background measurements. Allow Nearby devices and precise Location for ranging.</p>
+ <p>Enter the pairing IP and port from Pair device with pairing code, then type the code on the PC. For the connection, use the IP and port on the main Wireless debugging page. Turn debugging off after testing.</p>
+ <small>Only the selected Bluetooth signal is measured. A rotating address can interrupt a test. Wi-Fi clients use a different radio and are excluded from this comparison.</small></div>
+</section>
+</main>
+<dialog id="edit"><form id="editor"><h2 id="promptTitle"></h2><p id="instruction"></p><input id="entry" required maxlength="50"><p><button class="primary">Save</button> <button type="button" onclick="edit.close()">Cancel</button></p><small id="feedback"></small></form></dialog>
+<script>const token='__KEY__'</script><script src="/signals.js"></script><script src="/dashboard.js"></script></body></html>
+
