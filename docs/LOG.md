@@ -119,3 +119,13 @@ Covered: range diff and related code; Host and Origin checks, loopback binding, 
 
 Review records: neither aa698f6 nor any of the six commits had one. Checked LOG, SCORECARD, ROADMAP, HANDOFF, README, commit messages and `radar-mapping`, which does not contain aa698f6. aa698f6 itself is outside this range and is still unreviewed.
 
+## R7 G1, check coverage (2026-12-26)
+
+- Base 7710789. 4dcef3d, merged as da99da5: tests for `collectors.py`, `airwaves.py`, `identity.py` and the rest of `gateway.py`; `check.py` now copies the first three. No guard changed, no product code changed.
+- T1 gaps closed: the builder broke scratch copies of the parser 19 ways; each failed the new tests and passed the old ones.
+- First check run died (exit 127) because the fake `wlanapi` freed a buffer still being read; the fake was fixed.
+- Independent review approved 4dcef3d. It broke copies 23 ways, 22 caught. Check: 142 tests passed on 4dcef3d and again on da99da5.
+- Minor test gaps: in `tests/test_airwaves.py` removing the lower offset bound goes uncaught and the 4096 limit is not isolated; `test_channels` expects 5000 MHz as channel 0; `tests/test_identity.py` locks in that one bad line discards the vendor list.
+- Real bugs, all minor, not fixed: a truncated vendor list is saved and never fetched again (`identity.py:18-35`); `IncompleteRead` is not caught (`identity.py:34`); a later table can overwrite the last gateway device's status (`gateway.py:15-20`; worse if the real router page has one, not checked).
+- The check does not block loading `wlanapi`, so a future test that forgot to fake it would scan the real radio. Today's tests all fake it.
+- Not tested: real radios, router, network, vendor download, running server, phone, `tests/smoke.py`, Java.

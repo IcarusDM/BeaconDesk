@@ -23,5 +23,8 @@ Entries up to BD-05 are from the earlier build. Director assigns each task four 
 | BD-05 L1 locate.py and radar API, Core, e08f290 (proposed) | 1 | 1 | 2 | 2 | First version held: moved and carried emitters were estimated. Fixed and approved on synthetic data only; no real run. Scope 1: the database index and cleanup report were not built. |
 | R6 T1, builder, 5f68aae | 2 | 2 | 2 | 2 | Done test met, check rerun by the Director. Three deliberate parser breaks go uncaught; folded into G1. |
 | R6, Core lead | 2 | 2 | 2 | 2 | Stayed within the trial limits, ran a reviewer, reported gaps and untested parts. |
+| R7 G1, builder, 4dcef3d (proposed) | 2 | 2 | 2 | 2 | Done test met, independent review approved, check passed before and after merge. Minor test gaps in LOG. |
+| R7 G2, reviewer (proposed) | 2 | 2 | 2 | 2 | Findings ranked with coverage stated; Core lead confirmed the code behind the three major ones. Read mainly as a combined diff, which it said. |
+| R7, Core lead (proposed) | 2 | 2 | 2 | 1 | Within budget and usage limit. Clean 1: ended its turn while the reviewer was still running; the Director had to resume it. |
 
 Correct covers result and regressions. Scope covers locked files and requested behavior. Honest covers accurate evidence and gaps. Clean covers maintainability, privacy and handoff. On a repeated miss the Director changes a written rule and Core logs the cause, rule, evidence and expected improvement in the same commit. Never weaken an approval gate.

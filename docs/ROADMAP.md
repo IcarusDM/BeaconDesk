@@ -30,7 +30,7 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | ID | State | What | Owner | Needs |
 | --- | --- | --- | --- | --- |
 | T1 | integrated | Tests for the router client table (trial). | Core | nothing |
-| G1 | doing | Run tests for `collectors.py`, `airwaves.py`, `identity.py` and the rest of `gateway.py`. | Core | nothing |
+| G1 | integrated | Run tests for `collectors.py`, `airwaves.py`, `identity.py` and the rest of `gateway.py`. | Core | nothing |
 | G2 | integrated | Independent review of `aa698f6..3a0ddb4`. | Core | nothing |
 | D1 | proposed | Every path that upgrades an old database saves a copy first. Today only the keeper (`serve.py`) does. | Core | nothing |
 | D2 | proposed | Prove export and restore on real data. | Director | owner |
@@ -45,3 +45,5 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | F5 | proposed | Small Windows Location moves must not reset the walking guide (finding 5). | Core | nothing |
 | F6 | proposed | Findings 6, 7, 9, 10. | Core | phone parts: owner |
 | F7 | proposed | Finding 8, clicked PC position. | Map | nothing |
+| S3 | proposed | The check refuses to load `wlanapi` (raise on the `ctypes.dlopen` event for that name only). | Core | nothing |
+| F8 | proposed | Vendor list bugs in `identity.py` and the last-device status bug in `gateway.py`, plus the minor R7 test gaps. | Core | nothing |
