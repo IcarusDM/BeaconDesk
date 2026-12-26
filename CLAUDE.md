@@ -32,7 +32,7 @@ The only test command, from the root of the tree being tested:
 python -I -S -B check.py
 ```
 
-It needs Python 3.10 or later and Node 22.13 or later. It runs `tests/ui/*.test.js`, copied flat into its scratch root. Never run tests any other way (the one exception: `tests\smoke.py`, by the Director after the owner's yes), and never pipe it before a commit: a pipe hides its failure. It does not compile Java, run `tests/smoke.py`, or exercise the code it does not list in `check.py`.
+It needs Python 3.12 or later and Node 22.13 or later. It runs `tests/ui/*.test.js`, copied flat into its scratch root. Never run tests any other way (the one exception: `tests\smoke.py`, by the Director after the owner's yes), and never pipe it before a commit: a pipe hides its failure. It does not compile Java, run `tests/smoke.py`, or exercise the code it does not list in `check.py`.
 
 `python serve.py status` shows whether the server is up. Only the Director runs `serve.py` (see DIRECTOR.md). Its `--restore-link` option uses `adb` to restore the paired phone's port mapping; that one use is approved (owner, 2026-12-26).
 
