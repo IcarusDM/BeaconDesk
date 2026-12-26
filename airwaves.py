@@ -92,7 +92,8 @@ def channel(f):
 
 
 class RadioLog:
-    def __init__(self,db,salt):
+    def __init__(self,db,salt,library):
+        self.library=library
         self.db=db
         self.salt=salt.encode()
         self.pc={}
@@ -112,8 +113,16 @@ class RadioLog:
         self.motionAt=0
         self.db.execute("CREATE TABLE IF NOT EXISTS radio_observations (source TEXT, ref TEXT, stamp INTEGER, mhz INTEGER, dbm INTEGER, PRIMARY KEY (source,ref,stamp))")
 
-    def record(self,store,source,ref,name,mhz,dbm,stamp):
+    def record(self,store,source,ref,name,mhz,dbm,stamp,sample_id=None,**metadata):
         if not (2000<=mhz<=7200 and -126<=dbm<0 and 0<=time.time()-stamp<300):return
+        # Keep sub-second samples even when the rolling radio chart buckets by second.
+        if sample_id is None and source=="PC Wi-Fi":
+            sample_id="wifi/"+source+"/"+float(stamp).hex()
+        if source=="Pixel Wi-Fi" and not sample_id:
+            sample_id=f"wifi/legacy/{stamp}"
+        if sample_id:
+            self.library.record(ref,observed=metadata.get("phoneTimeMs",stamp*1000)/1000,sample_id=sample_id,source=source,
+                                signal=dbm,mhz=mhz,name=name,**metadata)
         prev=store.get(ref)
         if prev and prev['stamp']>=stamp:return
         samples=prev['series'] if prev and prev['mhz']==mhz else []
@@ -132,12 +141,19 @@ class RadioLog:
             self.motion=report['motion']
             self.motionAt=now
         for entry in report.get("aps",[])[:100]:
-            if not isinstance(entry,list) or len(entry)!=4:continue
-            addr,f,r,age=entry
+            if not isinstance(entry,list) or len(entry) not in (4,7):continue
+            addr,f,r,age=entry[:4]
             if not isinstance(addr,str) or not 5<=len(addr)<=24:continue
             if not all(type(v) is int for v in (f,r,age)) or not 0<=age<300:continue
             ref=hmac.new(self.salt,addr.lower().encode(),hashlib.sha256).hexdigest()[:8]
-            self.record(self.phone,"Pixel Wi-Fi",ref,"",f,r,int(now)-age)
+            if len(entry)==7:
+                tick,wall,boot=entry[4:]
+                if not all(type(n) is int for n in (tick,wall,boot)) or not 0<wall<2**53:continue
+                self.record(self.phone,"Pixel Wi-Fi",ref,"",f,r,now-age,
+                            f"wifi/pixel/{boot}/{tick}",elapsedMicros=tick,phoneTimeMs=wall)
+            else:
+                # Older receivers report only whole seconds of age.
+                self.record(self.phone,"Pixel Wi-Fi",ref,"",f,r,int(now)-age)
         frame=report.get("aircraft")
         if isinstance(frame,list) and len(frame)==7 and all(type(v) is int for v in frame) and frame!=self.lastFrame:
             self.lastFrame=frame

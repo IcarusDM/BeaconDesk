@@ -52,19 +52,28 @@
  <div class="panel">
    <div class="heading"><h2>Pixel GPS</h2><select id="routeList" aria-label="Saved route"></select></div>
    <p id="routeSummary">In the Pixel receiver, start the Bluetooth receiver and tap Record my GPS route.</p>
-   <div class="controls"><button id="aerial">Load US imagery</button><button id="zone">Travel zone</button><button id="downloadGeo">Export GeoJSON</button></div>
+   <div class="controls"><button id="aerial">Load US imagery</button><button id="zone">Hide zone</button><button id="downloadGeo" disabled>Export GeoJSON</button></div>
    <small id="mapCredit">USGS aerial imagery sends visible tile coordinates to The National Map and saves images on this PC.</small>
    <canvas id="routeCanvas" aria-label="Recorded GPS path, numbered start and current position"></canvas>
+   <canvas id="routeTimeline" aria-label="Sections in recording order"></canvas>
    <div class="controls"><button id="replay" class="primary">Play</button><input id="cursor" aria-label="Point in recording order" type="range" min="0" max="0" value="0"><button id="latestPoint">Latest</button></div>
    <p id="routeDetail"></p>
    <small>Each dot is a GPS reading. The shaded zone includes reported uncertainty. Gaps break the line. Times follow the order recorded on the phone.</small>
  </div>
  <div class="panel">
-  <div class="heading"><h2>Device library</h2><button id="saveReadings">Export device JSON</button></div>
-  <select id="recordedDevice" aria-label="Device history"></select>
+  <div class="heading"><h2>Device library</h2><button id="saveReadings" disabled>Export readings</button></div>
+  <div class="controls">
+   <input type="search" id="findDevice" aria-label="Filter recorded devices" placeholder="Name or reference">
+   <select id="recordedDevice" aria-label="Device history"></select>
+   <select id="recordingRun" aria-label="Recording session"></select>
+  </div>
   <p id="deviceSummary"></p>
+  <div id="sampleHistory" hidden>
+   <input type="range" id="sampleStep" aria-label="Reading in recording order" min="0" max="0" value="0">
+   <p id="sampleDetail"></p>
+  </div>
   <div id="localHistory" hidden>
-    <div class="heading"><h2>Calibrated movement</h2><select id="localSession" aria-label="Saved receiver placement"></select></div>
+    <div class="heading"><h2>Bluetooth estimates</h2><select id="localSession" aria-label="Saved receiver placement"></select></div>
     <canvas id="localCanvas" style="width:100%;height:290px;background:#091521;border-radius:12px;margin:12px 0"></canvas>
     <input type="range" id="localStep" aria-label="Estimated position in time order" style="width:100%" min="0" max="0" value="0">
     <p id="localReading"></p>

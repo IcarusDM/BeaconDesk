@@ -87,12 +87,7 @@ function pathLayer(pos,left,scale){
   const points=pos.points
   return [-1,1].map(side=>{
     const coords=points.map(([,x,y])=>[left+x*scale,120+side*y*scale])
-    let output='<polyline stroke="#ffb96c" stroke-width="2" fill="none" opacity=".66" points="'+coords.map(p=>p.join(',')).join(' ')+'"/>'
-    if(pos.vector){
-      const [x,y]=coords.at(-1)
-      const degrees=Math.atan2(side*pos.vector[1],pos.vector[0])*180/Math.PI
-      output+=`<path d="M5 -7 L23 0 L5 7 L9 0Z" fill="#ffbc73" transform="translate(${x} ${y}) rotate(${degrees})"/>`
-    }
+    const output='<polyline stroke="#ffb96c" stroke-width="2" fill="none" opacity=".66" points="'+coords.map(p=>p.join(',')).join(' ')+'"/>'
     return output
   }).join('')
 }

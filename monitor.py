@@ -211,7 +211,7 @@ async def neighbors():
             await asyncio.sleep(12)
 
 
-radio_log=airwaves.RadioLog(db,cfg["salt"])
+radio_log=airwaves.RadioLog(db,cfg["salt"],library)
 
 
 async def nearby_radios():
@@ -248,14 +248,14 @@ pixel.library=library
 db.executescript("""
 CREATE TEMP TRIGGER archive_presence AFTER INSERT ON events
 BEGIN
-    INSERT INTO measurements(device,stamp,reading)
-    VALUES(NEW.id,NEW.t,json_object('source','Presence','event',NEW.event,'signal',NEW.rssi));
+    INSERT INTO measurements(device,stamp,session,reading)
+    VALUES(NEW.id,NEW.t,archive_run(),json_object('source','Presence','event',NEW.event,'signal',NEW.rssi));
 END;
 CREATE TEMP TRIGGER archive_signal AFTER INSERT ON radio_observations
-WHEN NEW.source!='PC BLE'
+WHEN NEW.source NOT IN ('PC BLE','PC Wi-Fi','Pixel Wi-Fi')
 BEGIN
-    INSERT INTO measurements(device,stamp,reading)
-    VALUES(NEW.ref,NEW.stamp,json_object('source',NEW.source,'mhz',NEW.mhz,'signal',NEW.dbm));
+    INSERT INTO measurements(device,stamp,session,reading)
+    VALUES(NEW.ref,NEW.stamp,archive_run(),json_object('source',NEW.source,'mhz',NEW.mhz,'signal',NEW.dbm));
 END;
 """)
 status="Starting"
@@ -383,7 +383,7 @@ async def api(req):
     if archived is not None:
         return web.json_response(archived,headers={"Cache-Control":"no-store"})
     if "tile" in p:
-        return await library.imagery(p["tile"])
+        return await library.imagery(p["tile"],p.get("savedOnly",False))
     if p.get("radioHistory"):
         return web.json_response(radio_log.history())
     if "restoreTrial" in p:

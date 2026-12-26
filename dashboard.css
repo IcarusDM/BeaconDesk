@@ -140,3 +140,10 @@ dialog{width:min(94%,420px)}dialog::backdrop{background:#040910bc}
 #routes button:disabled{opacity:.45}
 
 
+
+#routeTimeline{display:block;width:100%;height:24px;cursor:crosshair;touch-action:none}
+#routes .controls select,#findDevice{min-width:0;flex:1 1 220px}
+#findDevice{background:#102031;color:#dbe9f4;border:1px solid #334c61;padding:10px;border-radius:8px;font:inherit}
+#routes #sampleStep{width:100%}
+#sampleDetail,#localReading{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#routes .heading select{min-width:0}

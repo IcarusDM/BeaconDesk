@@ -39,6 +39,7 @@ public final class RangingService extends Service {
         if(!recording || tick<=previousFix || !location.hasAccuracy() || location.getAccuracy()<=0)return;
         android.content.ContentValues row=new android.content.ContentValues();
         row.put("trip",trip);
+        row.put("elapsed",tick/1000000L);
         row.put("stamp",location.getTime());
         row.put("lat",location.getLatitude());
         row.put("lon",location.getLongitude());
@@ -67,7 +68,7 @@ public final class RangingService extends Service {
                     return;
                 }
                 trip=java.util.UUID.randomUUID().toString().replace("-","");
-                previousFix=0;
+                previousFix=SystemClock.elapsedRealtimeNanos();
                 gps.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER,1000L,0f,listener);
                 recording=true;
                 routeState="Recording · waiting for GPS";
@@ -82,11 +83,12 @@ public final class RangingService extends Service {
         org.json.JSONArray batch=new org.json.JSONArray();
         synchronized(queueLock){
             if(journal==null)return batch;
-            try(android.database.Cursor rows=journal.rawQuery("SELECT trip,seq,stamp,lat,lon,accuracy,speed,heading FROM fixes ORDER BY seq LIMIT 80",null)){
+            try(android.database.Cursor rows=journal.rawQuery("SELECT trip,seq,stamp,lat,lon,accuracy,speed,heading,elapsed FROM fixes WHERE seq NOT IN (SELECT seq FROM held) ORDER BY seq LIMIT 80",null)){
                 while(rows.moveToNext()){
                     org.json.JSONArray point=new org.json.JSONArray();
                     point.put(rows.getString(0)).put(rows.getLong(1)).put(rows.getLong(2));
                     for(int i=3;i<8;i++)point.put(rows.getDouble(i));
+                    if(!rows.isNull(8))point.put(rows.getLong(8));
                     batch.put(point);
                 }
             }
@@ -94,9 +96,28 @@ public final class RangingService extends Service {
         return batch;
     }
 
-    private void acknowledge(long seq){
+    private void acknowledge(org.json.JSONArray batch,long ack,org.json.JSONArray held) throws org.json.JSONException {
+        if(batch.length()==0 || ack!=batch.getJSONArray(batch.length()-1).getLong(1))return;
         synchronized(queueLock){
-            if(seq>0 && journal!=null)journal.delete("fixes","seq<=?",new String[]{Long.toString(seq)});
+            if(journal==null)return;
+            journal.beginTransaction();
+            try{
+                for(int i=0;i<batch.length();i++){
+                    org.json.JSONArray point=batch.getJSONArray(i);
+                    boolean conflict=false;
+                    for(int n=0;held!=null && n<held.length();n++){
+                        if(held.getLong(n)==point.getLong(1))conflict=true;
+                    }
+                    if(conflict){
+                        journal.execSQL("INSERT OR IGNORE INTO held VALUES(?)",new Object[]{point.getLong(1)});
+                        continue;
+                    }
+                    journal.delete("fixes","trip=? AND seq=?",new String[]{point.getString(0),Long.toString(point.getLong(1))});
+                }
+                journal.setTransactionSuccessful();
+            }finally{
+                journal.endTransaction();
+            }
         }
     }
     private BluetoothLeScanner scanner;
@@ -144,6 +165,12 @@ public final class RangingService extends Service {
             startForeground(46,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE|ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             journal=openOrCreateDatabase("outbox.db",MODE_PRIVATE,null);
             journal.execSQL("CREATE TABLE IF NOT EXISTS fixes(trip TEXT,seq INTEGER PRIMARY KEY AUTOINCREMENT,stamp INTEGER,lat REAL,lon REAL,accuracy REAL,speed REAL,heading REAL)");
+            boolean upgraded=false;
+            try(android.database.Cursor columns=journal.rawQuery("PRAGMA table_info(fixes)",null)){
+                while(columns.moveToNext())if("elapsed".equals(columns.getString(1)))upgraded=true;
+            }
+            if(!upgraded)journal.execSQL("ALTER TABLE fixes ADD COLUMN elapsed INTEGER");
+            journal.execSQL("CREATE TABLE IF NOT EXISTS held(seq INTEGER PRIMARY KEY)");
             stats=new RadioStats(this);
             running=true;
             int run=++generation;
@@ -174,30 +201,37 @@ public final class RangingService extends Service {
         listening="";
         super.onDestroy();
     }
-    private final ScanCallback callback = new ScanCallback(){
-        @Override public void onScanResult(int type,ScanResult r){
-            if(r.getDevice().getAddress().equalsIgnoreCase(address)){
-                level=r.getRssi();
-                last=SystemClock.elapsedRealtime();
-                report="Receiving";
+    private volatile ScanCallback callback;
+    private ScanCallback newCallback(){
+        return new ScanCallback(){
+            @Override public void onScanResult(int type,ScanResult r){
+                synchronized(RangingService.this){
+                    if(this!=callback || !r.getDevice().getAddress().equalsIgnoreCase(address))return;
+                    if(r.getTimestampNanos()<=last)return;
+                    level=r.getRssi();
+                    last=r.getTimestampNanos();
+                    report="Receiving";
+                }
             }
-        }
-        @Override public void onScanFailed(int reason){
-            report="Scan failed ("+reason+"). Stop and retry in 30 seconds.";
-        }
-    };
+            @Override public void onScanFailed(int reason){
+                if(this!=callback)return;
+                report="Scan failed ("+reason+"). Stop and retry in 30 seconds.";
+            }
+        };
+    }
 
-    private void detach(){
+    private synchronized void detach(){
         if(scanner!=null) {
             try { scanner.stopScan(callback); } catch(RuntimeException ignored){}
             scanner=null;
         }
+        callback=null;
         address="";
         session=-1;
         last=0;
     }
 
-    private void select(int id,String mac){
+    private synchronized void select(int id,String mac){
         detach();
         session=id;
         address=mac;
@@ -208,20 +242,31 @@ public final class RangingService extends Service {
             scanner=getSystemService(BluetoothManager.class).getAdapter().getBluetoothLeScanner();
             ScanFilter filter=new ScanFilter.Builder().setDeviceAddress(mac).build();
             ScanSettings settings=new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+            callback=newCallback();
             scanner.startScan(Collections.singletonList(filter),settings,callback);
         }catch(RuntimeException e){report="Check Bluetooth permissions and retry.";}
     }
+
+    private static class BatchConflict extends IOException {}
 
     private void exchange(int run) {
         if(run!=generation)return;
         HttpURLConnection connection=null;
         try{
-            long sample=last;
-            boolean fresh=sample>0 && SystemClock.elapsedRealtime()-sample<=3000;
-            JSONObject body=new JSONObject().put("mac",address).put("session",session).put("status",report);
+            long sample;
+            JSONObject body;
+            synchronized(this){
+                sample=last;
+                long age=SystemClock.elapsedRealtimeNanos()-sample;
+                body=new JSONObject().put("mac",address).put("session",session).put("status",report);
+                if(sample>0 && age>=0 && age<=3000000000L && sample!=sentSample){
+                    body.put("rssi",level).put("sampleNanos",Long.toString(sample))
+                        .put("sampleTime",System.currentTimeMillis()-age/1000000L);
+                }
+            }
             body.put("radio",stats.snapshot());
-            body.put("points",pending());
-            if(fresh && sample!=sentSample)body.put("rssi",level);
+            org.json.JSONArray batch=pending();
+            body.put("points",batch).put("holdConflicts",true);
             connection=(HttpURLConnection)new URL("http://127.0.0.1:18770/pixel").openConnection(Proxy.NO_PROXY);
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(2500);
@@ -233,25 +278,35 @@ public final class RangingService extends Service {
             try(OutputStream out=connection.getOutputStream()){
                 out.write(body.toString().getBytes(StandardCharsets.UTF_8));
             }
+            int responseCode=connection.getResponseCode();
+            if(responseCode==409 || responseCode==400)throw new BatchConflict();
             JSONObject reply;
             try(BufferedReader input=new BufferedReader(new InputStreamReader(connection.getInputStream(),StandardCharsets.UTF_8))){
                 reply=new JSONObject(input.readLine());
             }
-            acknowledge(reply.optLong("ack",0));
+            acknowledge(batch,reply.optLong("ack",0),reply.optJSONArray("held"));
+            boolean hasConflict;
+            synchronized(queueLock){
+                if(journal==null)return;
+                hasConflict=android.database.DatabaseUtils.longForQuery(journal,"SELECT EXISTS(SELECT 1 FROM held)",null)!=0;
+            }
             failures=0;
-            sentSample=sample;
+            if(body.has("rssi"))sentSample=sample;
             int id=reply.getInt("session");
             String mac=reply.getString("mac");
             main.post(()->{
                 if(run!=generation)return;
                 if(session!=id || !address.equals(mac))select(id,mac);
-                show("PC connected · "+(address.isEmpty()?"Ready":last>0 && SystemClock.elapsedRealtime()-last>10000?"Signal quiet":report));
-                reading=last>0 && SystemClock.elapsedRealtime()-last<4000?level+" dBm":"— dBm";
+                if(hasConflict)show("GPS conflict saved locally - other readings syncing");
+                else show("PC connected · "+(address.isEmpty()?"Ready":last>0 && (SystemClock.elapsedRealtimeNanos()-last)/1000000L>10000?"Signal quiet":report));
+                reading=last>0 && (SystemClock.elapsedRealtimeNanos()-last)/1000000L<4000?level+" dBm":"— dBm";
             });
         }catch(Exception e){
+            final boolean conflict=e instanceof BatchConflict;
             main.post(()->{
                 if(run!=generation)return;
                 if(++failures==3)detach();
+                if(conflict){show("GPS conflict - queued points retained");return;}
                 show("PC offline · retrying");
                 reading="— dBm";
             });

@@ -1,6 +1,7 @@
 """Local history, GPS journal and rotating SQLite snapshots."""
 import asyncio
-from contextlib import closing
+import uuid
+from contextlib import closing, contextmanager
 import json
 import logging
 import math
@@ -29,6 +30,13 @@ class Library:
         self.tiles = root/"imagery"
         self.tiles.mkdir(exist_ok=True)
         self.downloads = asyncio.Semaphore(4)
+        self.tile_locks = [asyncio.Lock() for _ in range(64)]
+        # Index ancestor cells so saved detail survives changes in zoom after a restart.
+        self.cached_children = {}
+        for image in self.tiles.glob("*.jpg"):
+            match=re.fullmatch(r"([0-9]{1,2})-([0-9]{1,5})-([0-9]{1,5})",image.stem)
+            if match:
+                self.index_tile(*map(int,match.groups()))
         self.db = db
         self.root = root
         self.last_backup = max((p.stat().st_mtime for p in (root/"backups").glob("history-*.db")), default=0)
@@ -56,6 +64,45 @@ class Library:
                 device TEXT PRIMARY KEY, stamp REAL, results TEXT);
         """)
 
+        self.run = uuid.uuid4().hex
+        self.db.create_function("archive_run", 0, lambda: self.run)
+        with self.transaction():
+            if "session" not in {r[1] for r in db.execute("PRAGMA table_info(measurements)")}:
+                db.execute("ALTER TABLE measurements ADD COLUMN session TEXT")
+                db.execute("ALTER TABLE measurements ADD COLUMN sample_id TEXT")
+            db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS sample_identity
+                          ON measurements(device,sample_id) WHERE sample_id IS NOT NULL""")
+            db.execute("CREATE INDEX IF NOT EXISTS device_session ON measurements(device,session,seq)")
+            if "elapsed" not in {r[1] for r in db.execute("PRAGMA table_info(fixes)")}:
+                db.execute("ALTER TABLE fixes ADD COLUMN elapsed INTEGER")
+                # Legacy endpoints were wall-clock extrema. Use the first and last phone sequence.
+                db.execute("""UPDATE routes SET
+                    started=(SELECT stamp FROM fixes WHERE trip=routes.trip ORDER BY seq LIMIT 1),
+                    ended=(SELECT stamp FROM fixes WHERE trip=routes.trip ORDER BY seq DESC),
+                    count=(SELECT count(*) FROM fixes WHERE trip=routes.trip)
+                    WHERE EXISTS(SELECT 1 FROM fixes WHERE trip=routes.trip)""")
+            if "seq" not in {r[1] for r in db.execute("PRAGMA table_info(positions)")}:
+                # Old placements had only wall time. Preserve every row in the old playback order.
+                db.execute("ALTER TABLE positions RENAME TO legacy_positions")
+                db.execute("""CREATE TABLE positions(seq INTEGER PRIMARY KEY, device TEXT,
+                              anchor REAL, stamp REAL, x REAL, abs_y REAL, gap REAL)""")
+                db.execute("""INSERT INTO positions(device,anchor,stamp,x,abs_y,gap)
+                              SELECT device,anchor,stamp,x,abs_y,gap FROM legacy_positions
+                              ORDER BY device,anchor,stamp""")
+                db.execute("CREATE INDEX placement_order ON positions(device,anchor,seq)")
+            if "session" not in {r[1] for r in db.execute("PRAGMA table_info(positions)")}:
+                db.execute("ALTER TABLE positions ADD COLUMN session TEXT")
+
+    @contextmanager
+    def transaction(self):
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            self.db.execute("COMMIT")
+        except Exception:
+            self.db.execute("ROLLBACK")
+            raise
+
     async def snapshots(self):
         while True:
             if time.time()-self.last_backup >= 21600:
@@ -67,61 +114,81 @@ class Library:
                     logging.exception("Could not save BeaconDesk backup")
             await asyncio.sleep(300)
 
-    def record(self, device, **fields):
-        self.db.execute("INSERT INTO measurements(device,stamp,reading) VALUES(?,?,?)",
-                        (device,time.time(),json.dumps(fields,separators=(',',':'))))
+    def record(self, device, *, observed=None, session=None, sample_id=None, **fields):
+        stamp = time.time() if observed is None else observed
+        return self.db.execute("""
+            INSERT INTO measurements(device,stamp,reading,session,sample_id) VALUES(?,?,?,?,?)
+            ON CONFLICT(device,sample_id) WHERE sample_id IS NOT NULL DO NOTHING
+        """, (device,stamp,json.dumps(fields,separators=(',',':')),session or self.run,sample_id)).rowcount
 
     def position(self, device, anchor, x, y, gap, **fields):
         stamp=time.time()
-        self.db.execute("BEGIN IMMEDIATE")
-        try:
-            self.db.execute("INSERT INTO positions VALUES(?,?,?,?,?,?)",(device,anchor,stamp,x,y,gap))
-            self.record(device,source="BLE estimate",anchor=anchor,xFeet=x,absYFeet=y,gapFeet=gap,**fields)
-            self.db.execute("COMMIT")
-        except Exception:
-            self.db.execute("ROLLBACK")
-            raise
+        with self.transaction():
+            self.db.execute("INSERT INTO positions(device,anchor,stamp,x,abs_y,gap,session) VALUES(?,?,?,?,?,?,?)",
+                            (device,anchor,stamp,x,y,gap,self.run))
+            self.record(device,observed=stamp,source="BLE estimate",anchor=anchor,
+                        xFeet=x,absYFeet=y,gapFeet=gap,**fields)
 
-    def ingest(self, points):
+    def ingest(self, points, *, conflicts=None):
         if not isinstance(points,list) or len(points)>100:
             raise web.HTTPBadRequest()
         if not points:
             return 0
-        self.db.execute("BEGIN IMMEDIATE")
+        ack=0
         try:
-            for trip,seq,stamp,lat,lon,accuracy,speed,heading in points:
-                if not (isinstance(trip,str) and re.fullmatch("[a-f0-9]{32}",trip)
-                        and type(seq) is int and 0<seq<2**63 and type(stamp) is int and 0<stamp<2**53
-                        and all(type(v) in (int,float) and math.isfinite(v)
-                                for v in (lat,lon,accuracy,speed,heading))
-                        and -90<=lat<=90 and -180<=lon<=180 and accuracy>0):
-                    raise ValueError
-                added = self.db.execute("INSERT OR IGNORE INTO fixes VALUES(?,?,?,?,?,?,?,?)",
-                                        (trip,seq,stamp,lat,lon,accuracy,speed,heading))
-                if added.rowcount:
-                    self.db.execute("""
-                        INSERT INTO routes VALUES(?, 'pixel', ?, ?, 1)
-                        ON CONFLICT(trip) DO UPDATE SET started=min(started,excluded.started),
-                            ended=max(ended,excluded.ended),count=count+1
-                    """,(trip,stamp,stamp))
-            self.db.execute("COMMIT")
+            with self.transaction():
+                for point in points:
+                    if not isinstance(point,list) or len(point) not in (8,9):
+                        raise ValueError
+                    trip,seq,stamp,lat,lon,accuracy,speed,heading=point[:8]
+                    elapsed=point[8] if len(point)==9 else None
+                    if not (isinstance(trip,str) and re.fullmatch("[a-f0-9]{32}",trip)
+                            and type(seq) is int and ack<seq<2**63
+                            and type(stamp) is int and 0<stamp<2**53
+                            and (elapsed is None or type(elapsed) is int and 0<elapsed<2**63)
+                            and all(type(v) in (int,float) and math.isfinite(v)
+                                    for v in (lat,lon,accuracy,speed,heading))
+                            and -90<=lat<=90 and -180<=lon<=180 and accuracy>0):
+                        raise ValueError
+                    values=(stamp,lat,lon,accuracy,speed,heading,elapsed)
+                    added=self.db.execute("INSERT INTO fixes VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(trip,seq) DO NOTHING",
+                                          (trip,seq,*values))
+                    if not added.rowcount:
+                        saved=self.db.execute("""SELECT stamp,lat,lon,accuracy,speed,heading,elapsed
+                            FROM fixes WHERE trip=? AND seq=?""",(trip,seq)).fetchone()
+                        if saved!=values:
+                            if conflicts is None:
+                                raise web.HTTPConflict(text="GPS conflict. Batch retained on phone.")
+                            conflicts.append(seq)
+                    else:
+                        self.db.execute("""
+                            INSERT INTO routes VALUES(?, 'pixel', ?, ?, 1)
+                            ON CONFLICT(trip) DO UPDATE SET
+                                started=(SELECT stamp FROM fixes WHERE trip=excluded.trip ORDER BY seq LIMIT 1),
+                                ended=(SELECT stamp FROM fixes WHERE trip=excluded.trip ORDER BY seq DESC),
+                                count=count+1
+                        """,(trip,stamp,stamp))
+                    ack=seq
         except (TypeError,ValueError,OverflowError):
-            self.db.execute("ROLLBACK")
             raise web.HTTPBadRequest(text="Invalid GPS batch")
-        except Exception:
-            self.db.execute("ROLLBACK")
-            raise
-        return points[-1][1]
+        return ack
 
-    async def imagery(self, tile):
+    def index_tile(self,z,x,y):
+        for level in range(z-1,1,-1):
+            ancestor=(level,x>>(z-level),y>>(z-level))
+            self.cached_children.setdefault(ancestor,set()).add((z,x,y))
+
+    async def imagery(self, tile, saved_only=False):
         if not isinstance(tile,list) or len(tile)!=3 or any(type(v) is not int for v in tile):
             raise web.HTTPBadRequest()
         z,x,y=tile
         if not 2<=z<=16 or not 0<=x<2**z or not 0<=y<2**z:
             raise web.HTTPBadRequest()
         path=self.tiles/f"{z}-{x}-{y}.jpg"
-        async with self.downloads:
+        async with self.tile_locks[hash(path)%len(self.tile_locks)], self.downloads:
             if not path.exists():
+                if saved_only:
+                    raise web.HTTPNotFound()
                 url=f"https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
                 try:
                     async with ClientSession() as client:
@@ -132,6 +199,7 @@ class Library:
                     temporary=path.with_suffix(".part")
                     temporary.write_bytes(data)
                     temporary.replace(path)
+                    self.index_tile(z,x,y)
                 except (ClientError,asyncio.TimeoutError,OSError):
                     raise web.HTTPBadGateway()
         return web.FileResponse(path,headers={"Cache-Control":"private, max-age=86400"})
@@ -139,22 +207,59 @@ class Library:
     def query(self, payload):
         if payload.get("library"):
             return dict(routes=self.db.execute(
-                "SELECT trip,device,started,ended,count FROM routes ORDER BY ended DESC").fetchall(),
+                "SELECT trip,device,started,ended,count,(SELECT max(seq) FROM fixes WHERE trip=routes.trip) FROM routes ORDER BY ended DESC,trip").fetchall(),
                 sessions=self.db.execute("""
-                    SELECT device,anchor,count(*) FROM positions GROUP BY device,anchor ORDER BY anchor DESC
+                    SELECT device,anchor,count(*),session FROM positions GROUP BY device,anchor,session ORDER BY max(seq) DESC
                 """).fetchall(),
                 backup=self.last_backup,failed=self.failed,
                 devices=self.db.execute(
-                    "SELECT device,samples,latest FROM device_counts ORDER BY latest DESC").fetchall())
+                    "SELECT device,samples,latest FROM device_counts ORDER BY latest DESC,device").fetchall())
+        if "savedTiles" in payload:
+            # Only look up cached tiles. Never expand the external request area.
+            found=set()
+            tiles=payload["savedTiles"]
+            if not isinstance(tiles,list) or len(tiles)>256:
+                raise web.HTTPBadRequest()
+            for tile in tiles:
+                if not isinstance(tile,list) or len(tile)!=3 or any(type(n) is not int for n in tile):
+                    raise web.HTTPBadRequest()
+                z,x,y=tile
+                if not 2<=z<=16 or not 0<=x<2**z or not 0<=y<2**z:
+                    raise web.HTTPBadRequest()
+                # A growing route can also zoom out past the original cached resolution.
+                # Prefer broad coverage, then fill in with the next available detail.
+                children=self.cached_children.get((z,x,y))
+                if children:
+                    nearest=min(t[0] for t in children)
+                    found.update(t for t in children if t[0]==nearest and nearest-z<=4)
+                for level in range(z-1,1,-1):
+                    x//=2
+                    y//=2
+                    if (self.tiles/f"{level}-{x}-{y}.jpg").exists():
+                        found.add((level,x,y))
+                        break
+            return sorted(found)[:256]
         if "trip" in payload:
-            return self.db.execute("""SELECT seq,stamp,lat,lon,accuracy,speed,heading FROM fixes
-                WHERE trip=? AND seq>? ORDER BY seq LIMIT 5000""",
-                (payload["trip"],int(payload.get("after",0)))).fetchall()
+            return self.db.execute("""SELECT seq,stamp,lat,lon,accuracy,speed,heading,elapsed FROM fixes
+                WHERE trip=? AND seq>? AND seq<=? ORDER BY seq LIMIT 5000""",
+                (payload["trip"],int(payload.get("after",0)),int(payload.get("until",2**63-1)))).fetchall()
         if "geometry" in payload:
-            return self.db.execute("""SELECT stamp,x,abs_y,gap FROM positions
-                WHERE device=? AND anchor=? AND stamp>? ORDER BY stamp LIMIT 5000""",
-                (payload["geometry"],payload["anchor"],payload.get("after",0))).fetchall()
+            return self.db.execute("""SELECT stamp,x,abs_y,gap,seq FROM positions
+                WHERE device=? AND anchor=? AND session IS ? AND seq>? ORDER BY seq LIMIT 5000""",
+                (payload["geometry"],payload["anchor"],payload.get("placementRun"),payload.get("after",0))).fetchall()
+        if "historyFor" in payload:
+            return self.db.execute("""
+                SELECT session,min(stamp),max(stamp),count(*),max(seq)
+                FROM measurements WHERE device=? GROUP BY session ORDER BY max(seq) DESC
+            """,(payload["historyFor"],)).fetchall()
         if "observations" in payload:
-            return self.db.execute("""SELECT seq,stamp,reading FROM measurements
-                WHERE device=? AND seq>? ORDER BY seq LIMIT 5000""",
-                (payload["observations"],int(payload.get("after",0)))).fetchall()
+            sql="""SELECT seq,stamp,reading,session,sample_id FROM measurements
+                   WHERE device=? AND seq>? AND seq<=?"""
+            args=[payload["observations"],int(payload.get("after",0)),int(payload.get("until",2**63-1))]
+            if "session" in payload:
+                sql+=" AND session IS ?"
+                args.append(payload["session"])
+            if "readingIndex" in payload:
+                args.append(max(0,int(payload["readingIndex"])))
+                return self.db.execute(sql+" ORDER BY seq LIMIT 1 OFFSET ?",args).fetchall()
+            return self.db.execute(sql+" ORDER BY seq LIMIT 5000",args).fetchall()

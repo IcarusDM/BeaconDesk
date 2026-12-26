@@ -8,11 +8,15 @@ function routeLibrary(){
   let active=false, busy=false, selectedTrip='', points=[], playback, frame, showZone=true, imagery=false
   const tiles=new Map()
   const date=t=>new Date(t).toLocaleString()
-  const split=(a,b)=>!a||b[0]!==a[0]+1||b[1]<=a[1]||b[1]-a[1]>12000||a[4]>60||b[4]>60
+  function split(a,b){
+    if(!a || !b || b[0]!==a[0]+1 || a[4]>60 || b[4]>60)return true
+    const gap=a[7]!=null && b[7]!=null ? b[7]-a[7] : b[1]-a[1]
+    return gap<=0 || gap>12000 || b[1]<=a[1] || b[1]-a[1]>12000 || Math.abs(a[3]-b[3])>180
+  }
   const world=([,,lat,lon])=>[(lon+180)/360,(1-Math.asinh(Math.tan(Math.max(-85.05,Math.min(85.05,lat))*Math.PI/180))/Math.PI)/2]
   function options(select,items,empty){
     const old=select.value
-    if(document.activeElement===select && select.value)return
+    if(document.activeElement===select && items.some(([key])=>key===old))return
     select.replaceChildren(...(items.length?items.map(([key,label])=>new Option(label,key)):[new Option(empty,'')]))
     if(items.some(([key])=>key===old))select.value=old
   }
@@ -23,21 +27,25 @@ function routeLibrary(){
     loading=true
     try{
       const geometry=devices.value
-      const available=placements.filter(([id])=>id===geometry)
+      const available=placements.filter(([id,,,run])=>id===geometry &&
+        (!runs.value || (run??'legacy')===runs.value))
       el('localHistory').hidden=!available.length
       if(!available.length)return
-      options(sessions,available.map(([,anchor,count])=>[String(anchor),stamp(anchor)+' · '+count+' estimates']),'')
-      const anchor=Number(sessions.value), key=geometry+'/'+anchor
+      const placementId=([,anchor,,run])=>[run,anchor].join('/')
+      options(sessions,available.map(row=>[placementId(row),stamp(row[1])+' / '+row[2]+' estimates']),'')
+      const chosen=available.find(row=>placementId(row)===sessions.value)
+      if(!chosen)return
+      const [,anchor,expected,placementRun]=chosen, key=geometry+'/'+sessions.value
       if(key!==measurementKey){
         estimates=[]
+        el('localReading').textContent=''
         measurementKey=key
         step.max=step.value=0
         plotPlacement()
       }
-      const expected=available.find(r=>r[1]===anchor)?.[2]||0
       while(active && estimates.length<expected){
-        const batch=await request({geometry,anchor,after:estimates.at(-1)?.[0]||0})
-        if(!batch.length||geometry!==devices.value||anchor!==Number(sessions.value))break
+        const batch=await request({geometry,anchor,placementRun,after:estimates.at(-1)?.[4]||0})
+        if(!batch.length||geometry!==devices.value||key!==devices.value+'/'+sessions.value)break
         const follow=step.value===step.max
         estimates.push(...batch)
         step.max=estimates.length-1
@@ -78,72 +86,233 @@ function routeLibrary(){
     c.textAlign='left';c.fillText('Pixel',px(gap)+4,h/2-7)
     el('localReading').textContent=stamp(t)+' · '+(idx+1)+' / '+estimates.length+' · X '+x.toFixed(1)+' ft · Y ±'+y.toFixed(1)+' ft · Both paths fit the readings'
   }
-  devices.onchange=()=>{sessions.replaceChildren();refresh()}
-  sessions.onchange=()=>refresh()
+  const runs=el('recordingRun'), sample=el('sampleStep'), filter=el('findDevice')
+  let catalogue=[], history=[], historyKey='', pendingRefresh=false, complete=false
+  function selectDevices(){
+    const term=filter.value.trim().toLowerCase()
+    options(devices,catalogue.filter(([,label])=>label.toLowerCase().includes(term)),'No matching devices')
+  }
+  function selection(){
+    const row=history.find(r=>(r[0]??'legacy')===runs.value)
+    if(row)return {session:row[0],until:row[4],count:row[3]}
+    return {until:history[0]?.[4]||0,count:history.reduce((sum,r)=>sum+r[3],0)}
+  }
+  async function showReading(){
+    const observations=devices.value, key=observations+'/'+runs.value
+    const {until,count,...scope}=selection()
+    if(historyKey!==key){
+      sample.max=sample.value=0
+      el("sampleDetail").textContent=""
+      historyKey=key
+    }
+    const follow=sample.value===sample.max
+    sample.max=Math.max(0,count-1)
+    if(follow)sample.value=sample.max
+    el('sampleHistory').hidden=!count
+    el('saveReadings').disabled=!count
+    if(!count)return
+    const index=+sample.value
+    const row=await request({observations,until,...scope,readingIndex:index})
+    if(key!==devices.value+'/'+runs.value || index!==+sample.value || !row.length)return
+    const [seq,t,json]=row[0], reading=JSON.parse(json)
+    const details=[(index+1).toLocaleString()+' / '+count.toLocaleString(),stamp(t),reading.source||'Unknown source',
+      reading.event||reading.state,reading.signal!=null?reading.signal+' dBm':'',reading.mhz?reading.mhz+' MHz':'',
+      reading.anchor?'Placement '+stamp(reading.anchor):'',reading.absYFeet!=null?'Y +/-'+reading.absYFeet.toFixed(1)+' ft':'']
+    el('sampleDetail').textContent=details.filter(Boolean).join(' / ')
+  }
+  async function loadHistory(){
+    const historyFor=devices.value
+    const result=historyFor?await request({historyFor}):[]
+    if(historyFor!==devices.value)return
+    history=result
+    const items=history.map(([id,start,end,count])=>[id??'legacy',
+      (id?stamp(start)+' / '+id.slice(-6):'Earlier archive (sessions unknown)')+' / '+count.toLocaleString()])
+    if(items.length)items.unshift(['','All sessions'])
+    options(runs,items,'No readings')
+    el('deviceSummary').textContent=history.length?
+      selection().count.toLocaleString()+' readings selected. Each PC start begins a new recording session.':
+      'Choose a recorded device.'
+    await showReading()
+  }
+  function changeDevice(){
+    el("sampleDetail").textContent=""
+    el("localReading").textContent=""
+    sessions.replaceChildren()
+    runs.replaceChildren()
+    history=[]
+    el('localHistory').hidden=el('sampleHistory').hidden=el('saveReadings').disabled=true
+    refresh()
+  }
+  devices.onchange=changeDevice
+  filter.oninput=()=>{
+    const old=devices.value
+    selectDevices()
+    if(old!==devices.value)changeDevice()
+  }
+  runs.onchange=()=>{
+    sessions.replaceChildren()
+    el('localHistory').hidden=true
+    el('sampleHistory').hidden=true
+    el('saveReadings').disabled=true
+    refresh()
+  }
+  sample.oninput=()=>showReading().catch(()=>{el('sampleDetail').textContent='Reading unavailable'})
+  sessions.onchange=()=>{measurementKey='';el('localReading').textContent='';estimates=[];plotPlacement();refresh()}
   step.oninput=plotPlacement
   new ResizeObserver(plotPlacement).observe(el('localCanvas'))
+  let tripRevision=0
+  function changeTrip(){
+    tripRevision++
+    stop()
+    points=[]
+    complete=false
+    selectedTrip=list.value
+    cursor.max=cursor.value=0
+    el('downloadGeo').disabled=true
+    draw()
+  }
+  async function loadTrip(routes){
+    if(selectedTrip!==list.value)changeTrip()
+    const trip=selectedTrip, revision=tripRevision
+    const route=routes.find(r=>r[0]===trip)
+    if(!route)return
+    const [,,,,total,until]=route
+    if(points.length===total){complete=true;draw();return}
+    complete=false
+    el('downloadGeo').disabled=true
+    const tail=points.at(-1)?.[0]||0
+    const follow=!points.length||(!playback&&+cursor.value===points.length-1)
+    const current=points[+cursor.value]?.[0]
+    const incoming=[]
+    async function read(after){
+      while(after<until){
+        const batch=await request({trip,after,until})
+        if(revision!==tripRevision||trip!==list.value||!active)return false
+        if(!batch.length)throw Error('Incomplete route')
+        incoming.push(...batch)
+        after=batch.at(-1)[0]
+      }
+      return true
+    }
+    if(!await read(tail)||revision!==tripRevision)return
+    // A delayed page can land behind the cursor. Rebuild in phone order.
+    if(points.length+incoming.length!==total){
+      incoming.length=0
+      if(!await read(0)||revision!==tripRevision)return
+      points=incoming
+    }else points=points.concat(incoming)
+    complete=points.length===total
+    cursor.max=points.length-1
+    cursor.value=follow?cursor.max:Math.max(0,points.findIndex(p=>p[0]===current))
+    draw()
+  }
   async function refresh(){
-    if(!active||busy)return
+    if(!active)return
+    if(busy){pendingRefresh=true;return}
     busy=true
     try{
       const info=await request({library:true})
-      el('archiveStatus').textContent=info.failed?'Backup failed · retrying':info.backup?'Local backup · '+stamp(info.backup):'Preparing local backup'
-      options(list,info.routes.map(([id,device,t])=>[id,'Pixel · '+date(t)+' · '+id.slice(-4)]),'No GPS routes yet')
-      options(devices,info.devices.map(([id,count,last])=>{
-        const name=data?.known[id]||data?.aliases[id]||data?.devices[id]?.name||data?.wifi[id]?.name
-        return [id,(name?name+' · ':'')+id+' · '+count.toLocaleString()+' samples · '+stamp(last)]
-      }),'Waiting for observations')
-      el('saveReadings').disabled=!devices.value
-      el('deviceSummary').textContent=info.devices.length.toLocaleString()+' device references · '+info.devices.reduce((sum,r)=>sum+r[1],0).toLocaleString()+' readings'
+      el('archiveStatus').textContent=info.failed?'Backup failed / retrying':info.backup?'Local backup / '+stamp(info.backup):'Preparing local backup'
+      options(list,info.routes.map(([id,device,t,end,count])=>[id,date(t)+' / '+count+' fixes / '+id.slice(-6)]),'No GPS routes yet')
+      catalogue=info.devices.map(([id,count,last])=>{
+        const name=data?.known?.[id]||data?.aliases?.[id]||data?.devices?.[id]?.name||data?.wifi?.[id]?.name
+        return [id,(name?name+' / ':'')+id+' / '+count.toLocaleString()+' samples / '+stamp(last)]
+      })
+      selectDevices()
       placements=info.sessions
-      await loadPlacement()
-      if(selectedTrip!==list.value){
-        stop()
-        points=[]
-        tiles.clear()
-        selectedTrip=list.value
-        cursor.max=cursor.value=0
-        draw()
-      }
-      const total=info.routes.find(r=>r[0]===selectedTrip)?.[4]||0
-      while(active&&points.length<total){
-        const batch=await request({trip:selectedTrip,after:points.at(-1)?.[0]||0})
-        if(!batch.length||selectedTrip!==list.value)break
-        const follow=!points.length||(!playback&&+cursor.value===points.length-1)
-        points.push(...batch)
-        cursor.max=points.length-1
-        if(follow)cursor.value=cursor.max
-        draw()
-      }
-    }catch(error){el('archiveStatus').textContent='Archive unavailable · retrying'}
-    finally{busy=false}
+      await Promise.all([loadTrip(info.routes),loadHistory().then(loadPlacement)])
+    }catch(error){el('archiveStatus').textContent='Archive unavailable / retrying'}
+    finally{
+      busy=false
+      if(pendingRefresh){pendingRefresh=false;refresh()}
+    }
   }
   function draw(){
     cancelAnimationFrame(frame)
     if(active)frame=requestAnimationFrame(paint)
   }
+  let viewport='', generation=0
+  function loadTile(tile,savedOnly=false){
+    const key=tile.join('/')
+    if(tiles.has(key))return
+    tiles.set(key,null)
+    fetch('/api',{method:'POST',headers:{'X-Key':token,'Content-Type':'application/json'},
+      body:JSON.stringify({tile,savedOnly})})
+      .then(r=>{if(!r.ok)throw Error();return r.blob()})
+      .then(blob=>createImageBitmap(blob))
+      .then(image=>{tiles.set(key,image);draw()})
+      .catch(()=>{tiles.set(key,false);draw()})
+  }
   function background(ctx,width,height,scale,ox,oy){
     if(!imagery||!points.length)return
     const z=Math.max(2,Math.min(16,Math.round(Math.log2(scale/256))))
-    const size=scale/2**z
-    let missing=false
+    const size=scale/2**z, visible=[]
     for(let x=Math.max(0,Math.floor(-ox/size));x<Math.min(2**z,(width-ox)/size);x++){
       for(let y=Math.max(0,Math.floor(-oy/size));y<Math.min(2**z,(height-oy)/size);y++){
-        const name=[z,x,y].join('/')
-        if(!tiles.has(name)){
-          tiles.set(name,null)
-          fetch('/api',{method:'POST',headers:{'X-Key':token,'Content-Type':'application/json'},body:JSON.stringify({tile:[z,x,y]})})
-            .then(r=>{if(!r.ok)throw Error();return r.blob()}).then(blob=>createImageBitmap(blob))
-            .then(image=>{tiles.set(name,image);draw()})
-            .catch(()=>{tiles.set(name,false);draw()})
-        }
-        const image=tiles.get(name)
-        if(image)ctx.drawImage(image,ox+x*size,oy+y*size,size+.5,size+.5)
-        if(image===false)missing=true
+        visible.push([z,x,y])
       }
     }
-    el('mapCredit').textContent='Imagery · USGS The National Map · saved locally'+(missing?' · Some tiles unavailable':'')
+    const key=JSON.stringify(visible)
+    if(viewport!==key){
+      viewport=key
+      const version=++generation
+      for(let i=0;i<visible.length;i+=128){
+        request({savedTiles:visible.slice(i,i+128)}).then(saved=>{
+          if(version===generation)for(const tile of saved)loadTile(tile,true)
+        }).catch(()=>{if(version===generation)viewport=''})
+      }
+    }
+    for(const tile of visible)loadTile(tile)
+    // Paint cached parents first, then cached detail. Limit browser memory independently of disk.
+    const layers=[]
+    for(const [id,image] of tiles){
+      if(!image)continue
+      const [level,x,y]=id.split('/').map(Number), span=scale/2**level
+      const left=ox+x*span, top=oy+y*span
+      if(left<width&&top<height&&left+span>0&&top+span>0)layers.push({level,left,top,span,image,id})
+    }
+    for(const {left,top,span,image,id} of layers.sort((a,b)=>a.level-b.level)){
+      ctx.drawImage(image,left,top,span+.5,span+.5)
+      tiles.delete(id)
+      tiles.set(id,image)
+    }
+    for(const [id,image] of tiles){
+      if(tiles.size<=256)break
+      if(image!==null && !layers.some(r=>r.id===id)){
+        if(image)image.close()
+        tiles.delete(id)
+      }
+    }
+    const missing=visible.some(tile=>tiles.get(tile.join('/'))===false)
+    el('mapCredit').textContent='USGS The National Map / local imagery'+(missing?' / Some areas have limited coverage':'')
   }
+  const timeline=el('routeTimeline')
+  function paintTimeline(index){
+    const width=timeline.clientWidth, height=timeline.clientHeight
+    timeline.width=width*devicePixelRatio
+    timeline.height=height*devicePixelRatio
+    const ctx=timeline.getContext('2d')
+    ctx.scale(devicePixelRatio,devicePixelRatio)
+    if(!points.length)return
+    const x=i=>i*width/Math.max(1,points.length-1)
+    ctx.fillStyle='#355165'
+    ctx.fillRect(0,8,width,8)
+    ctx.fillStyle='#58e5c9'
+    ctx.fillRect(0,8,x(index),8)
+    ctx.fillStyle='#0a1623'
+    for(let i=1;i<points.length;i++)if(split(points[i-1],points[i]))ctx.fillRect(x(i)-1,7,2,10)
+    ctx.fillStyle='#ffbd75'
+    ctx.fillRect(Math.max(0,x(index)-3),2,6,20)
+  }
+  function seek(event){
+    if(!points.length)return
+    stop()
+    const rect=timeline.getBoundingClientRect()
+    cursor.value=Math.round((event.clientX-rect.left)/rect.width*(points.length-1))
+    draw()
+  }
+  timeline.onpointerdown=event=>{timeline.setPointerCapture(event.pointerId);seek(event)}
+  timeline.onpointermove=event=>{if(timeline.hasPointerCapture(event.pointerId))seek(event)}
   function paint(){
     const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1
     if(!w||!h)return
@@ -155,7 +324,10 @@ function routeLibrary(){
     for(let i=0;i<w;i+=40)c.strokeRect(i,0,40,h)
     for(let i=0;i<h;i+=40)c.strokeRect(0,i,w,40)
     for(const id of ['zone','downloadGeo','latestPoint','replay','cursor','aerial'])el(id).disabled=!points.length
+    el('downloadGeo').disabled=!complete||!points.length
+    paintTimeline(+cursor.value)
     if(!points.length){
+      el('routeDetail').textContent=''
       c.textAlign='center'
       c.fillStyle='#91b1c5'
       c.font='16px system-ui'
@@ -171,13 +343,26 @@ function routeLibrary(){
       minX=Math.min(minX,x);maxX=Math.max(maxX,x)
       minY=Math.min(minY,y);maxY=Math.max(maxY,y)
     }
-    const meters=40075017*Math.cos(points[0][2]*Math.PI/180)
+    const meters=40075017*Math.cos(Math.max(-85,Math.min(85,points[0][2]))*Math.PI/180)
     const scale=Math.min((w-80)/Math.max(maxX-minX,40/meters),(h-80)/Math.max(maxY-minY,40/meters))
     const ox=w/2-scale*(minX+maxX)/2,oy=h/2-scale*(minY+maxY)/2
     const xy=coords.map(([x,y])=>[x*scale+ox,y*scale+oy])
     background(c,w,h,scale,ox,oy)
     const dot=(i,r)=>{c.moveTo(xy[i][0]+r,xy[i][1]);c.arc(...xy[i],r,0,Math.PI*2)}
     if(showZone){
+      // Connect uncertainty discs only within the same run.
+      c.beginPath()
+      for(let i=1;i<=index;i++){
+        if(split(points[i-1],points[i]))continue
+        const [x,y]=xy[i-1], [u,v]=xy[i], length=Math.hypot(u-x,v-y)
+        if(!length)continue
+        const radius=Math.max(4,Math.min(points[i-1][4],points[i][4])*scale/meters)
+        const dx=(v-y)*radius/length, dy=(x-u)*radius/length
+        c.moveTo(x+dx,y+dy);c.lineTo(u+dx,v+dy)
+        c.lineTo(u-dx,v-dy);c.lineTo(x-dx,y-dy);c.closePath()
+      }
+      c.fillStyle='rgba(75,225,204,.12)'
+      c.fill()
       c.beginPath()
       for(let i=0;i<=index;i++)dot(i,Math.min(w,points[i][4]*scale/meters))
       c.fillStyle='rgba(75,225,204,.16)'
@@ -198,10 +383,10 @@ function routeLibrary(){
     c.lineWidth=3
     c.stroke()
     c.beginPath()
-    for(let i=0;i<=index;i++)dot(i,1.9)
+    for(let i=0;i<=index;i++)if(index<250 || split(points[i-1],points[i]) || split(points[i],points[i+1]))dot(i,2)
     c.fillStyle='#cdfbf4'
     c.fill()
-    for(const [i,color,label] of [[0,'#89b9ff','Start'],[index,'#ffbd75',index===points.length-1?'Last':'Here']]){
+    for(const [i,color,label] of [[0,'#89b9ff','Start'],[index,'#ffbd75',index===points.length-1?'End':'Here']]){
       c.beginPath();dot(i,6);c.fillStyle=color;c.fill()
       c.strokeStyle='#0c1a26';c.lineWidth=2;c.stroke()
       const [x,y]=xy[i]
@@ -213,7 +398,10 @@ function routeLibrary(){
     let from=index
     while(from>0 && t-points[from][1]<4500 && !split(points[from-1],points[from]))from--
     const delta=xy[index].map((v,i)=>v-xy[from][i])
-    const distance=Math.hypot(...delta)*meters/scale
+    const earlier=points[from], rad=Math.PI/180
+    const hav=Math.sin((lat-earlier[2])*rad/2)**2+
+      Math.cos(lat*rad)*Math.cos(earlier[2]*rad)*Math.sin((lon-earlier[3])*rad/2)**2
+    const distance=12742000*Math.asin(Math.min(1,Math.sqrt(hav)))
     if(index>from && t-points[from][1]>=2000 && distance>Math.max(4,accuracy+points[from][4]) && (speed<0||speed>.75)){
       c.save();c.translate(...xy[index]);c.rotate(Math.atan2(delta[1],delta[0]))
       c.beginPath();c.moveTo(22,0);c.lineTo(8,-6);c.lineTo(8,6);c.closePath()
@@ -240,10 +428,12 @@ function routeLibrary(){
       draw()
     },200)
   }
-  list.onchange=()=>{stop();refresh()}
+  list.onchange=()=>{changeTrip();refresh()}
   el('zone').onclick=()=>{showZone=!showZone;el('zone').textContent=showZone?'Hide zone':'Show zone';draw()}
   el('aerial').onclick=()=>{
     imagery=!imagery
+    viewport=''
+    generation++
     el('aerial').textContent=imagery?'Grid only':'Load US imagery'
     for(const [k,v] of tiles)if(v===false)tiles.delete(k)
     if(!imagery)el('mapCredit').textContent='USGS · loading imagery shares visible tile coordinates with The National Map.'
@@ -257,28 +447,35 @@ function routeLibrary(){
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   }
   el('downloadGeo').onclick=()=>{
+    if(!complete||selectedTrip!==list.value||!points.length)return
     const features=[],runs=[]
-    points.forEach(([seq,t,lat,lon,accuracy,speed,heading],i)=>{
+    const source={device:'Pixel',source:'GPS',trip:selectedTrip}
+    points.forEach(([seq,t,lat,lon,accuracy,speed,heading,elapsed],i)=>{
       if(split(points[i-1],points[i]))runs.push([])
       runs.at(-1).push([lon,lat])
       features.push({type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},
-        properties:{seq,time:new Date(t).toISOString(),accuracyMeters:accuracy,speedMps:speed<0?null:speed,heading:heading<0?null:heading}})
+        properties:{...source,seq,stampMs:t,elapsedMs:elapsed,section:runs.length,rawSpeed:speed,rawHeading:heading,time:new Date(t).toISOString(),accuracyMeters:accuracy,speedMps:speed<0?null:speed,heading:heading<0?null:heading}})
     })
-    for(const coordinates of runs)if(coordinates.length>1)features.push({type:'Feature',properties:{device:'Pixel'},geometry:{type:'LineString',coordinates}})
+    for(const coordinates of runs)if(coordinates.length>1)features.push({type:'Feature',properties:source,geometry:{type:'LineString',coordinates}})
     download(selectedTrip+'.geojson',{type:'FeatureCollection',features})
   }
   el('saveReadings').onclick=async()=>{
-    const observations=devices.value, rows=[]
-    if(!observations)return
+    const observations=devices.value, rows=[], run=runs.value||"all"
+    const {count,...scope}=selection()
+    if(!observations||!count)return
     try{
       let after=0
-      do{
-        const batch=await request({observations,after})
-        for(const [seq,t,v] of batch)rows.push({seq,time:new Date(t*1000).toISOString(),...JSON.parse(v)})
-        if(batch.length<5000)break
+      while(after<scope.until){
+        const batch=await request({observations,after,...scope})
+        if(!batch.length)throw Error('Incomplete export')
+        for(const [seq,t,v,session,sampleId] of batch){
+          rows.push({...JSON.parse(v),seq,stampSeconds:t,time:new Date(t*1000).toISOString(),session,sampleId})
+        }
         after=batch.at(-1)[0]
-      }while(true)
-      download('device-'+observations+'.json',{device:observations,rows})
+      }
+      if(rows.length!==count)throw Error('Incomplete export')
+      download('device-'+observations+'-'+run+'.json',
+               {device:observations,throughSequence:scope.until,rows})
     }catch(error){el('deviceSummary').textContent='Export failed. Retry when connected.'}
   }
   new ResizeObserver(draw).observe(canvas)

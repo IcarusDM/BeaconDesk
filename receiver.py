@@ -1,5 +1,6 @@
 """Loopback-only Pixel receiver and two-radio measurement sessions."""
 import json
+import secrets
 import math
 import statistics
 import time
@@ -20,7 +21,7 @@ class Receiver:
         self.address = ""
         self.message = "Waiting for Pixel"
         self.samples = {side: deque(maxlen=120) for side in ("pc", "phone")}
-        self.session = 0
+        self.session = secrets.randbelow(2**30)
         self.library = None
         self.saved = None
         self.results = []
@@ -31,6 +32,7 @@ class Receiver:
     def select(self, key, address):
         self.set_fixed(False)
         self.session += 1
+        self.selection=secrets.token_hex(12)
         self.target = key
         self.address = address.upper()
         self.results.clear()
@@ -58,7 +60,8 @@ class Receiver:
         if request.headers.get("X-Receiver") != self.secret:
             raise web.HTTPForbidden()
         p = await request.json()
-        ack=self.library.ingest(p.get("points",[]))
+        conflicts=[] if p.get("holdConflicts") is True else None
+        ack=self.library.ingest(p.get("points",[]),conflicts=conflicts)
         if self.radios and isinstance(p.get("radio"),dict):
             self.radios.ingest(p["radio"])
             if p["radio"].get("motion")!="Still" or time.monotonic()-self.last_phone>6:
@@ -68,9 +71,16 @@ class Receiver:
         if self.address and p.get("session")==self.session and p.get("mac")==self.address:
             value = p.get("rssi")
             if type(value) is int and -127 < value < 0:
-                self.reading("phone",value)
-                self.library.record(self.target,source="Pixel BLE",signal=value)
-        return web.json_response(dict(ack=ack,session=self.session,mac=self.address),
+                observed=p.get("sampleTime")
+                tick=p.get("sampleNanos")
+                if type(observed) is not int or not 0<observed<2**53 or not isinstance(tick,str) or not tick.isdigit():
+                    observed=tick=None
+                sample_id=f"ble/{self.selection}/{tick}" if tick else None
+                if self.library.record(self.target,observed=observed/1000 if observed else None,sample_id=sample_id,
+                                       source="Pixel BLE",signal=value,selection=self.selection,
+                                       elapsedNanos=tick,received=time.time()):
+                    self.reading("phone",value)
+        return web.json_response(dict(ack=ack,held=conflicts or [],session=self.session,mac=self.address),
                                  headers={"Cache-Control":"no-store"})
 
     def start(self, payload):
@@ -114,9 +124,12 @@ class Receiver:
                 record[side]["reference"] = level+27*math.log10(actual/3.28084)
         self.path.clear()
         record["stamp"]=time.time()
-        self.library.db.execute("INSERT OR REPLACE INTO trials VALUES(?,?,?)",
-                                (self.target,record["stamp"],json.dumps(self.results+[record])))
-        self.library.record(self.target,source="Measurement",**record)
+        with self.library.transaction():
+            self.library.db.execute("INSERT OR REPLACE INTO trials VALUES(?,?,?)",
+                                    (self.target,record["stamp"],json.dumps(self.results+[record])))
+            self.library.record(self.target,observed=record["stamp"],source="Measurement",
+                                selection=self.selection,**record)
+        self.anchor=time.time()
         self.results.append(record)
         self.status = "References saved. Move the transmitter and run a test." if test["training"] else "Test complete."
 
@@ -125,7 +138,10 @@ class Receiver:
             raise web.HTTPConflict(text="Select your test transmitter first.")
         if flag and self.radios and self.radios.snapshot()["motion"]!="Still":
             raise web.HTTPConflict(text="Set the Pixel down and wait for Still.")
-        self.anchor=time.time()
+        if flag:
+            self.anchor=time.time()
+            for series in self.samples.values():
+                series.clear()
         self.fixed=flag
         self.path.clear()
         self.next_fix=0
@@ -168,22 +184,14 @@ class Receiver:
         latest=min(s[-1][0] for s in self.samples.values())
         if latest>=self.next_fix and now-latest<=3:
             self.path.append((latest,x,y,*strength))
-            self.library.position(self.target,self.anchor,x,y,g,pc=strength[0],phone=strength[1],spread=spread)
+            self.library.position(self.target,self.anchor,x,y,g,pc=strength[0],phone=strength[1],spread=spread,selection=self.selection,
+                                  calibration=self.results[0].get("stamp"),pcFeet=a,phoneFeet=b)
             self.next_fix=latest+2
         points=[v for v in self.path if now-v[0]<36]
         result.update(quality="Low" if spread>3 or y<g*.12 else "Moderate",
                       state="No clear motion",points=[v[:3] for v in points])
-        if len(points)<6:return result
-        old=points[-6:-3]
-        new=points[-3:]
-        def med(chunk,index):
-            return statistics.median(v[index] for v in chunk)
-        dx,dy=[med(new,i)-med(old,i) for i in (1,2)]
-        change=[abs(med(new,i)-med(old,i)) for i in (3,4)]
-        step=math.hypot(dx,dy)
-        dt=med(new,0)-med(old,0)
-        if dt>=5 and step>max(3,g*.22) and max(change)>=8 and min(change)>=3 and spread<=4:
-            result.update(state="Possible movement",vector=[dx,dy],pace=round(step/dt,1))
+        # Signal variability is not a positional error bound. Keep both mirrored paths.
+        result["state"]="Two possible paths"
         return result
 
     def snapshot(self):
