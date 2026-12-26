@@ -9,6 +9,9 @@ import time
 
 from library import Library
 
+# The PC hears many advertisements a second. History keeps one per device in this long.
+PC_BLE_SECONDS = 2
+
 
 def endpoint(salt, protocol, address):
     digits = re.sub("[:-]", "", address).lower()
@@ -20,6 +23,7 @@ def endpoint(salt, protocol, address):
 class Inventory(Library):
     def __init__(self, db, root):
         super().__init__(db, root)
+        self.kept = {}  # device -> monotonic time of its last stored PC BLE reading
         db.executescript("""
             CREATE TABLE IF NOT EXISTS inventory_settings(salt BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS endpoints(
@@ -74,8 +78,12 @@ class Inventory(Library):
         fields.setdefault("received", time.time())
         evidence = json.dumps(fields.get("evidence", []))
         details = fields.pop("details", None)
+        # A PC BLE reading that is not due for history still updates everything current.
+        limited = fields["source"] == "PC BLE"
+        tick = time.monotonic() if limited else None
+        keep = not (limited and device in self.kept and tick - self.kept[device] < PC_BLE_SECONDS)
         with self.transaction():
-            if not super().record(device, observed=stamp, sample_id=sample_id, **fields):
+            if keep and not super().record(device, observed=stamp, sample_id=sample_id, **fields):
                 # The first repeated scan after an upgrade can fill in missing metadata.
                 if details and sample_id:
                     self.db.execute(
@@ -117,11 +125,11 @@ class Inventory(Library):
                 """
                 INSERT INTO receivers VALUES(?,?,?,?,?,1)
                 ON CONFLICT(id,source) DO UPDATE SET
-                    samples=samples+1, last=max(last,excluded.last),
+                    samples=samples+?, last=max(last,excluded.last),
                     signal=CASE WHEN excluded.last>=last THEN excluded.signal ELSE signal END,
                     mhz=CASE WHEN excluded.last>=last THEN excluded.mhz ELSE mhz END
             """,
-                (device, fields["source"], stamp, value, fields.get("mhz")),
+                (device, fields["source"], stamp, value, fields.get("mhz"), int(keep)),
             )
             if details:
                 self.db.execute(
@@ -132,7 +140,9 @@ class Inventory(Library):
                 """,
                     (device, fields["source"], stamp, json.dumps(details)),
                 )
-        return True
+        if limited and keep:
+            self.kept[device] = tick  # only once the write has committed
+        return keep
 
     def edit(self, action, key, value):
         def group(ref):

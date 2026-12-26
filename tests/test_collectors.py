@@ -3,10 +3,16 @@
 The check forbids sockets, so no event loop can start. The fakes never suspend,
 which lets each coroutine be stepped once by hand.
 """
+import sqlite3
 import sys
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
+import inventory
+from inventory import Inventory
 
 MAC = "00:00:5e:00:53:0a"
 OTHER = "00:00:5e:00:53:0b"
@@ -380,6 +386,28 @@ class PixelTests(unittest.TestCase):
         self.assertEqual(self.store.recorded, [((name,), dict(
             protocol="Cell", source="Pixel cell", signal=-95, name=name, observed=int(NOW) - 5,
             sample_id=f"{int(NOW) - 5}/-95/False", serving=False))])
+
+
+class StorageRateTests(unittest.TestCase):
+    def test_every_advertisement_reaches_the_guide_but_not_the_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Inventory(sqlite3.connect(":memory:", isolation_level=None), Path(tmp))
+            self.addCleanup(store.db.close)
+            pixel = Pixel()
+            listener = collectors.Collectors(store, pixel)
+            device = types.SimpleNamespace(address=MAC, name="")
+            tick = [100.0]
+            clock = types.SimpleNamespace(time=lambda: NOW + tick[0], monotonic=lambda: tick[0])
+            with patch.object(inventory, "time", clock):
+                listener.advertisement(device, advert(-60))
+                (pixel.target,) = listener.addresses
+                for rssi in (-61, -62, -63):
+                    tick[0] += 0.3
+                    listener.advertisement(device, advert(rssi))
+            self.assertEqual(pixel.readings, [("pc", -61), ("pc", -62), ("pc", -63)])
+            self.assertEqual(store.db.execute("SELECT count(*) FROM measurements").fetchone(), (1,))
+            (source,) = store.inventory()[0]["members"][0]["sources"]
+            self.assertEqual((source["signal"], source["count"]), (-63, 1))
 
 
 if __name__ == "__main__":
