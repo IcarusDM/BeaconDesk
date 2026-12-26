@@ -11,13 +11,15 @@ The project is LemonSPY/BeaconDesk (private). Start at the repository root.
 
 ## Waiting on the owner
 
-1. Is `%LOCALAPPDATA%\BeaconDesk` (old data and the APK signing key) still needed? Blocks nothing. Recommendation: keep it.
+1. Is `%LOCALAPPDATA%\BeaconDesk` (old data and the APK signing key) still needed? The rebuild does not read or export its history (R9 G3 finding 2). Blocks nothing. Recommendation: keep it.
 2. A real export and restore to prove the data copy. Blocks goal 2's last step. Recommendation: after the backup work lands.
 3. Field test with known transmitters. Blocks goal 3.
 4. May the Director test on the phone whether Bluetooth scanning continues with the screen off (R7 finding 2)? Blocks F2. Recommendation: yes, together with the next phone build.
 5. May the Director restart the monitor so F3 (cross-site map tile requests, merged in R8) takes effect? Blocks F3 being live. Recommendation: yes, now.
 6. May the phone app be built and installed, so F1 reaches the Pixel? Blocks F1 being live. Recommendation: yes, together with question 4.
+7. Should any feature the rebuild removed come back, such as arrival alerts, Remote ID or export (R9 G3 finding 3)? Blocks G4. Recommendation: choose after W1.
+8. May the Director measure one day of real database growth (R9 G3 finding 1)? Blocks only the severity rating, not W1. Recommendation: yes, sizes only.
 
 ## Next action
 
-R8 is done: F3, F1 and S3 merged and recorded in [LOG](LOG.md). F3 takes effect at the next monitor start. F1 is source only: building and installing the phone app needs the owner's yes. The Core lead suggests D1, then G3. Finding 2 (question 4) is still open; findings 4 and 8 belong to the Map & dashboard lead.
+R9 is done: D1 merged (37632b5) and G3 recorded in [LOG](LOG.md) with a HOLD on code that is already live. D1 applies at the next monitor start; its keeper part needs a keeper restart (question 5 covers the monitor only, so ask for both). The Core lead suggests W1 next. Finding 2 of R7 (question 4) is still open; findings 4 and 8 belong to the Map & dashboard lead.

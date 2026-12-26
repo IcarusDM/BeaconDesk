@@ -139,3 +139,29 @@ Review records: neither aa698f6 nor any of the six commits had one. Checked LOG,
 - S3: the check raises on loading `wlanapi` by any name form tried. Failed first on the old `check.py` (33 failures, and 3 errors for `C:wlanapi.dll`, which Windows cannot resolve); that run loaded the real DLL without calling it. Bypasses remain: an already loaded handle, `LoadLibraryW` directly, another DLL importing it.
 - Finding 2 (screen-off scanning) is still open, so phone behaviour in the reviewed range is not cleared.
 - Not tested: real browser, running server, real aiohttp, Java, phone, `tests/smoke.py`.
+
+## R9 D1, copy before every upgrade (2026-12-26)
+
+- Base 4c8ce5e. 443b017 and 8ea28e4, merged as 37632b5: `library.py`, `serve.py`, `tests/test_upgrade.py`. Check: 162 tests passed on 8ea28e4 and again on 37632b5.
+- `Library` now saves `history.before-upgrade.db` before the first schema statement whenever a database has tables but lacks any table or column of today's shape. This covers every way the monitor is started, including after a restore. If the copy fails, nothing is upgraded. The keeper's narrower copy is gone.
+- Failed first: 31 failures with only the shape table added. Review held 443b017: a restart after a partly finished upgrade replaced the good copy with a half-upgraded one (reproduced), and the keeper would kill a monitor whose copy took over about 40 s. Fixed in 8ea28e4 (failed first: 10 failures, 1 error) with a mark in `user_version` and a keeper that waits while its monitor copies. Re-review approved.
+- An upgrade that only adds indexes or the trigger saves no copy: it rewrites no data. A later data change not tied to a new table or column would need its own rule.
+- Python: applies at the next monitor start. The keeper's wait applies only after the keeper itself restarts (owner).
+- Left over, minor: a copy that stalls but stays alive is never killed (`serve.py` `copying`); if a cut-off upgrade is followed by older code and then retried, the earlier copy is kept and lacks the newer rows; the single slot is replaced by the next real upgrade.
+- Not tested: real or large database, copy duration, real keeper and monitor, real full disk, `portable.py` export or restore.
+
+## R9 G3, review of 5c73645..aa698f6 (2026-12-26)
+
+Verdict on the range: **HOLD**, on finding 1. Line numbers are at 37632b5. No finding was fixed this round.
+
+1. Major if the advertisement rate is high (Core). `collectors.py:50`: every PC Bluetooth advertisement is stored. The old build kept at most one row per device every 2 s. Reproduced with made-up data: 10,000 repeats made 10,000 rows of about 526 bytes, 1.2 ms per write on the event loop. At an assumed 20 a second that is about 0.9 GB a day, more with backups; a full disk stops recording. The real rate was not measured.
+2. Medium (owner). `serve.py:32`: the data folder moved from `BeaconDesk` to `BeaconDesk-dev` with no migration, and `portable.py export` looks only in the new one. Old files are not deleted.
+3. Medium (owner). Removed and not replaced: unknown-device and arrival alerts, join and leave history, Remote ID decoding (the phone still sends it, `Pixel/RadioStats.java:119`), trip GeoJSON and reading export, route playback (`library.py:289` `query()` has no caller outside tests), starting a measurement session, the 24-hour and 7-day cleanup, the `routes.js` and `signals.js` tests, and the old list of known risks.
+4. Minor (Core). `collectors.py:236,284`: a cached phone reading can be counted twice when the rounded age shifts by a second.
+5. Minor (Core). `collectors.py:152`: with no matching router a traceback is logged about every 25 s, and `monitor.log` rotates only at monitor start.
+
+Map and screen files: no new finding. Device names are escaped, GPS, Bluetooth and Wi-Fi stay distinct, nothing derives position from signal strength. No new privacy or network exposure found.
+
+R7 findings at this commit: 1 and 3 fixed (1 not compiled); 2 and 4 to 10 still present.
+
+Covered: the changed Python, new dashboard files, changed tests, deleted `presence.py`, `routes.js`, `signals.js` and its test, main doc changes; check passed at aa698f6 (55 tests). Partly read: `dashboard.css` (added lines), deleted `routes.test.js` (searched only), old `dashboard.js`, `index.html`, `signals.css`, some deleted records. Not covered: Java compile, phone, real browser, running server, real radios and router, `tests/smoke.py`.

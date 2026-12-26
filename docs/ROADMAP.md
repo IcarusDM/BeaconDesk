@@ -32,12 +32,12 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | T1 | integrated | Tests for the router client table (trial). | Core | nothing |
 | G1 | integrated | Run tests for `collectors.py`, `airwaves.py`, `identity.py` and the rest of `gateway.py`. | Core | nothing |
 | G2 | integrated | Independent review of `aa698f6..3a0ddb4`. | Core | nothing |
-| D1 | proposed | Every path that upgrades an old database saves a copy first. Today only the keeper (`serve.py`) does. | Core | nothing |
+| D1 | integrated | Every path that upgrades an old database saves a copy first. | Core | nothing |
 | D2 | proposed | Prove export and restore on real data. | Director | owner |
 | S1 | proposed | Drop the legacy `X-Receiver` raw-key header once no phone app at 1.6 or older is installed. | Core | owner confirms the phone |
 | S2 | proposed | Rotate `monitor.log` while running, not only at monitor start. | Core | nothing |
 | M1 | proposed | Offline UI tests in `tests/ui/`; today the dashboard scripts are only syntax-checked. | Map | nothing |
-| G3 | proposed | Review `5c73645..aa698f6` (the rebuild), which has no review record. | Core | nothing |
+| G3 | integrated | Review `5c73645..aa698f6` (the rebuild), which has no review record. | Core | nothing |
 | F1 | integrated | Null checks in the phone's BLE batch (R7 finding 1). | Core | phone build: owner |
 | F2 | proposed | Check and fix BLE scanning with the screen off (finding 2). | Core | phone test: owner |
 | F3 | integrated | Refuse cross-site imagery requests (finding 3). | Core | nothing |
@@ -47,3 +47,7 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | F7 | proposed | Finding 8, clicked PC position. | Map | nothing |
 | S3 | integrated | The check refuses to load `wlanapi` (raise on the `ctypes.dlopen` event for that name only). | Core | nothing |
 | F8 | proposed | Vendor list bugs in `identity.py` and the last-device status bug in `gateway.py`, plus the minor R7 test gaps. | Core | nothing |
+| W1 | proposed | Limit how often PC Bluetooth readings are stored per device (G3 finding 1). Suggested first in the next round. | Core | nothing; measuring real growth: owner |
+| F9 | proposed | Cached phone readings counted twice; repeated router traceback (G3 findings 4, 5). | Core | nothing |
+| G4 | proposed | Decide which features the rebuild removed should return (G3 finding 3). | Director | owner |
+| D3 | proposed | Limit the keeper's wait on a stalled pre-upgrade copy; take a fresh copy if older code ran between a cut-off upgrade and its retry. | Core | nothing |

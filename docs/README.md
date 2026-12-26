@@ -8,7 +8,7 @@ Use Python 3.12 on Windows. Install the two runtime packages with `python -m pip
 
 For background operation, start `python serve.py` in this checkout. Use `python serve.py status` to check the keeper and dashboard, and `python serve.py stop` to stop the supervised instance. Use one launch method at a time. Open [the local dashboard](http://127.0.0.1:18869/). The Android report listener uses 18870 and supervision uses 18899. All three bind to loopback.
 
-The development build writes history.db, rotating snapshots and its own pixel.key under %LOCALAPPDATA%\BeaconDesk-dev. It starts a fresh inventory. Use `python portable.py export` for a private local data copy. The pairing key is separate. Restore with the development service stopped. Raw history grows as the collectors run.
+The development build writes history.db, rotating snapshots and its own pixel.key under %LOCALAPPDATA%\BeaconDesk-dev. It starts a fresh inventory. Use `python portable.py export` for a private local data copy. The pairing key is separate. Restore with the development service stopped. Raw history grows as the collectors run. Before a newer version changes an older database's tables, the monitor saves `history.before-upgrade.db` beside it and does not upgrade if that fails.
 
 ## Read the inventory
 
