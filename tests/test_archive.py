@@ -181,8 +181,7 @@ class LegacyHistory(unittest.TestCase):
         for opening in ("upgrade", "first reopen", "second reopen"):
             if opening != "upgrade":
                 db, lib = self.reopen(db)
-            with self.subTest(opening=opening):
-                yield db, lib
+            yield opening, db, lib
 
     def tables(self, db):
         found = {}
@@ -193,8 +192,8 @@ class LegacyHistory(unittest.TestCase):
         return found
 
     def test_legacy_history_keeps_every_row_through_upgrade_and_two_reopens(self):
-        for db, lib in self.openings():
-            self.assertEqual(UPGRADED,self.tables(db))
+        for opening, db, lib in self.openings():
+            self.assertEqual(UPGRADED,self.tables(db),opening)
             library = lib.query({"library":True})
             self.assertEqual([(T3,"pixel",8000,8000,1,4), (T2,"pixel",7000,6500,2,5),
                               (T1,"pixel",5000,4500,3,6), (EMPTY,"pixel",100,200,0,None)],
@@ -244,15 +243,15 @@ class LegacyHistory(unittest.TestCase):
             self.assertEqual(("dev-a",5,60.0),lib.query({"library":True})["devices"][0])
 
     def test_conflicting_retries_never_replace_upgraded_legacy_fixes(self):
-        for db, lib in self.openings():
+        for opening, db, lib in self.openings():
             self.assertEqual(6,lib.ingest([list(row) for row in FIXES]))
-            self.assertEqual(UPGRADED,self.tables(db))
+            self.assertEqual(UPGRADED,self.tables(db),opening)
             saved = list(FIXES[0])
             changes = {name: saved[:n]+[saved[n]+1]+saved[n+1:] for n, name in
                        enumerate(("stamp","lat","lon","accuracy","speed","heading"),start=2)}
             changes["elapsed"] = saved+[1]
             for name, changed in changes.items():
-                with self.subTest(changed=name):
+                with self.subTest(opening=opening,changed=name):
                     with self.assertRaises(web.HTTPConflict):
                         lib.ingest([changed])
                     held = []
