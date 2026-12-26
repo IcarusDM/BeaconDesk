@@ -20,6 +20,8 @@ atlas.py uses local coverage density and median RSSI in small spatial patches to
 
 The uncertainty radius depends on receiver error, spatial sampling, survey size and other candidate locations that fit nearly as well. Estimates with radii above 140 meters are excluded. Quality is a heuristic. Walls, reflections, antenna orientation and varying transmit power can all bias a fit.
 
+atlas.py keeps solved fits in memory and reuses one only when the receiver positions, errors, levels and fixed PC reading given to the solver are exactly the same, so the map comes out as it would without the cache. New data re-solves only the fits whose inputs changed, and a restart clears the cache. It holds 32,768 fits, enough for at least 1,100 radios in one load; beyond that limit a reload can cost as much as it did without it.
+
 Separate visits yield independent estimates. The ordinary area combines the retained uncertainty circles into an outer polygon. Distant estimates are excluded with a median-distance test. If independent estimates from a new and an earlier survey differ by more than 90 meters and twice their combined radii, review shows the prior area and displacement. Movement, changes in the surroundings and reused addresses can all explain a shift.
 
 ## Fixed PC receiver

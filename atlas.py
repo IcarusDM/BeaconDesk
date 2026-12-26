@@ -1,9 +1,11 @@
 """Survey fusion. Only observations from the receiver carrying the GPS get a fix."""
 
 from bisect import bisect_left
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
+from hashlib import blake2b
 import json
 from statistics import median
+import threading
 import time
 import math
 
@@ -15,6 +17,44 @@ WINDOW = 2.0
 DAY = 86400
 MAX_READINGS = 160000
 MAX_FIXES = 60000
+
+# Solved fits, keyed by a digest of the solver's inputs, least recently used first.
+# A radio needs at most 28 per load (two for the whole survey, one for the past and
+# one for the latest visit, 24 for the usual area), so this holds about 1,100 such
+# radios. Past the limit, loading the same radios in order stops finding old entries
+# and costs what it did without the cache.
+_CACHE_SIZE = 32768
+_solved = OrderedDict()
+_solved_lock = threading.Lock()
+
+
+def _timed(point):
+    # estimate() drops a point without a usable time but never uses its value.
+    try:
+        return math.isfinite(float(point["time"]))
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+
+
+def _copy(result):
+    return result and dict(result, outline=[list(p) for p in result["outline"]])
+
+
+def solve(sites, anchor=None):
+    """estimate(), remembered. Callers get their own copy of the result."""
+    seen = [(p["lat"], p["lon"], p.get("accuracy"), p["signal"], _timed(p)) for p in sites]
+    fixed = anchor and tuple(anchor.get(k) for k in ("lat", "lon", "accuracy", "signal", "tolerance"))
+    key = blake2b(repr((seen, fixed)).encode()).digest()
+    with _solved_lock:
+        if key in _solved:
+            _solved.move_to_end(key)
+            return _copy(_solved[key])
+    result = estimate(sites, anchor)
+    with _solved_lock:
+        _solved[key] = result
+        while len(_solved) > _CACHE_SIZE:
+            _solved.popitem(last=False)
+    return _copy(result)
 
 
 def prepare(db):
@@ -164,9 +204,9 @@ def fit_radio(points, anchor=None):
     sites = thin(reduced, 56)
     result = None
     if anchor and _distance(focus, (anchor["lat"], anchor["lon"])) < 250:
-        result = estimate(sites, anchor)
+        result = solve(sites, anchor)
     # A fixed reading that disagrees with the walk must not erase the walk's fit.
-    result = result or estimate(sites)
+    result = result or solve(sites)
     if result and result["radius"] <= 140:
         return result
     return None
