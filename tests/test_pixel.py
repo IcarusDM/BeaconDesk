@@ -125,6 +125,19 @@ class Components(unittest.TestCase):
             self.assertIn("\\" + source.name + '"', build)
 
 
+class Advertisements(unittest.TestCase):
+    def test_missing_manufacturer_data_is_guarded(self):
+        source = code("RangingService.java")
+        self.assertEqual(1, source.count("makers.size()"))
+        self.assertRegex(source, r"makers\s*!=\s*null\s*&&\s*i\s*<\s*makers\.size\(\)")
+
+    def test_missing_service_data_is_guarded(self):
+        source = code("RangingService.java")
+        self.assertEqual(1, source.count("getServiceData()"))
+        self.assertRegex(source, r"(\w+)\s*=\s*scan\.getServiceData\(\);\s*"
+                                 r"if\s*\(\s*\1\s*!=\s*null\s*\)\s*services\.addAll\(\1\.keySet\(\)\);")
+
+
 def mac(*parts):
     return hmac.new(KEY.encode(), b"\n".join(parts), hashlib.sha256).hexdigest()
 
