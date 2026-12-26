@@ -83,3 +83,18 @@ dialog input,dialog select {width:100%;margin:14px 0}
  .bars{display:none}
  .row,.name{font-size:13px}
 }
+
+.row>span:first-child {min-width:0}
+.row small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.radio-facts {display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;font-size:13px;line-height:1.35;margin:16px 0 6px}
+.radio-facts dt {color:var(--muted)}
+.radio-facts dd {margin:0;text-align:right;font-weight:550;overflow-wrap:anywhere;user-select:text}
+.row .signal {white-space:nowrap}
+
+.shared[hidden]{display:none}
+.shared {display:flex; align-items:center; gap:7px; white-space:nowrap; font-size:13px; font-weight:600}
+.filters .shared input {min-width:0;flex:none;width:16px;height:16px;accent-color:var(--blue)}
+.compare {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.compare div {padding:10px;background:#f2f6fc;border-radius:8px;font-size:12px}
+.compare span {display:block;font-size:17px;font-weight:650;margin-top:5px}
+.compare small {white-space:normal}

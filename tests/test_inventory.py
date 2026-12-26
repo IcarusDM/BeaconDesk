@@ -72,3 +72,61 @@ class InventoryTests(unittest.TestCase):
         (device,) = self.store.inventory()
         self.assertEqual(2, len(device["members"][0]["sources"]))
         self.assertEqual(1, len(self.store.history(key, "Pixel BLE", 2**63 - 1)))
+
+    def test_evidence_stays_with_the_receiver_and_latest_observation(self):
+        key = self.store.observe(
+            "Wi-Fi",
+            "12-34-56-78-90-AB",
+            "PC Wi-Fi",
+            -43,
+            observed=self.now,
+            details={"security": "WPA3"},
+            sample_id="pc/310",
+        )
+        self.store.observe(
+            "Wi-Fi",
+            "1234567890ab",
+            "Pixel Wi-Fi",
+            -76,
+            observed=self.now - 2,
+            details={"security": "WPA2"},
+            sample_id="pixel/771",
+        )
+        self.store.observe(
+            "Wi-Fi",
+            "1234567890ab",
+            "PC Wi-Fi",
+            -88,
+            observed=self.now - 5,
+            details={"security": "Unknown"},
+            sample_id="pc/109",
+        )
+        member = self.store.inventory()[0]["members"][0]
+        sources = {r["source"]: r["details"] for r in member["sources"]}
+        self.assertEqual("WPA3", sources["PC Wi-Fi"]["security"])
+        self.assertEqual("WPA2", sources["Pixel Wi-Fi"]["security"])
+        self.assertEqual({"12:34:56:78:90:AB"}, {d["mac"] for d in sources.values()})
+        self.assertEqual(key, member["id"])
+
+    def test_platform_placeholder_is_never_a_shared_radio(self):
+        with self.assertRaises(ValueError):
+            self.store.observe("Wi-Fi", "02:00:00:00:00:00", "Pixel Wi-Fi", -33)
+        self.assertFalse(self.store.inventory())
+
+    def test_manual_group_still_contains_two_distinct_radios(self):
+        a = self.store.observe("BLE", "aa:bb:cc:11:22:33", "PC BLE", -48)
+        b = self.store.observe("BLE", "aa:bb:cc:11:22:34", "Pixel BLE", -68)
+        self.store.edit("link", a, b)
+        (group,) = self.store.inventory()
+        self.assertEqual(2, len(group["members"]))
+        self.assertTrue(all(len(m["sources"]) == 1 for m in group["members"]))
+
+    def test_invalid_time_and_duplicates_cannot_override_details(self):
+        options = dict(observed=self.now, sample_id="scan/id")
+        for security in ("WPA3", "Open"):
+            self.store.observe(
+                "Wi-Fi", "aa:bb:dd:00:00:01", "PC Wi-Fi", -62, details={"security": security}, **options
+            )
+        row = self.store.inventory()[0]["members"][0]["sources"][0]
+        self.assertEqual("WPA3", row["details"]["security"])
+        self.assertEqual(1, row["count"])

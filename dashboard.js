@@ -32,14 +32,17 @@ function matches(r) {
 }
 
 function visible() {
-  const query=$("search").value.toLowerCase().trim();
+  let query=$("search").value.toLowerCase().trim();
+  if (/^[a-f0-9]{2}(-[a-f0-9]{2}){1,5}$/.test(query)) query=query.replaceAll("-",":");
   const items=[];
   for (const g of data.groups) {
     if ((g.members[0].protocol==="Cell")!==cellular) continue;
     const rows=readings(g).filter(matches);
     if (!rows.length) continue;
-    const terms=[g.label,...rows.flatMap(r=>[r.member.id,r.member.name,r.member.kind,...r.member.evidence])];
-    if (!terms.join(" ").toLowerCase().includes(query)) continue;
+    if ($("shared").checked && !rows.some(r=>r.source.startsWith("PC ") &&
+        rows.some(p=>p.member.id===r.member.id && p.source.startsWith("Pixel ")))) continue;
+    const terms=[g.label,...rows.flatMap(r=>[r.source,r.member.protocol,r.member.id,r.member.name,r.member.kind,...r.member.evidence,...Object.values(r.details),r.details.mac?.replaceAll(":","")])];
+    if (query && !terms.join(" ").toLowerCase().includes(query)) continue;
     const best=rows.sort((a,b)=>(b.signal??-999)-(a.signal??-999) || b.last-a.last)[0];
     items.push({g,rows,best,last:Math.max(...rows.map(r=>r.last)),
       count:rows.reduce((sum,r)=>sum+r.count,0)});
@@ -64,6 +67,9 @@ function draw() {
   if (!data) return;
   $("health").innerHTML=Object.entries(data.health).map(([source,state])=>
     `<span class="${/Waiting|Retry|Starting|Cached/.test(state)?"off":"ok"}"><strong>${esc(source)}</strong>${esc(state)}</span>`).join("");
+  if (data.ble && !cellular) {
+    $("health").insertAdjacentHTML("beforeend",`<span class="ble-count"><strong>BLE · 60s</strong>PC ${data.ble["PC BLE"]} · Pixel ${data.ble["Pixel BLE"]}</span>`);
+  }
   const items=visible();
   const samples=items.reduce((sum,item)=>sum+item.count,0);
   const entity=cellular?"channel":"group";
@@ -76,8 +82,12 @@ function draw() {
   $("rows").innerHTML=items.map(({g,best,rows,last})=>{
     const m=best.member;
     const sources=new Set(rows.map(r=>r.source.split(" ")[0]));
+    const address=best.details.mac||m.sources.find(r=>r.details.mac)?.details.mac;
+    const security=best.details.security || m.sources.find(r=>r.details.security)?.details.security;
+    const summary=m.protocol==="Wi-Fi"?[security,best.details.channel?"Ch "+best.details.channel:"",address].filter(Boolean).join(" · "):"";
+    const subtitle=summary || (cellular?"Shared channel":(m.kind || "Unknown")+" · "+(address || short(m.id)));
     return `<button class="row" data-id="${esc(g.id)}" aria-pressed="${g.id===selected}">
-      <span><span class="name">${esc(displayName(g))}</span><small>${cellular?"Shared channel":esc(m.kind || "Unknown")+" · "+short(m.id)}</small></span>
+      <span><span class="name">${esc(displayName(g))}</span><small title="${esc(subtitle)}">${esc(subtitle)}</small></span>
       <span class="tag ${m.protocol.toLowerCase()}">${esc(m.protocol)}${g.members.length>1?" +"+(g.members.length-1):""}</span>
       <span>${[...sources].join(" + ")}</span><span class="signal">${bars(best.signal)}</span>
       <span class="age">${ago(last)}</span></button>`;
@@ -102,14 +112,63 @@ function draw() {
   if (!offset) historyPage(0);
 }
 
+function radioFacts(row) {
+  const m=row.member;
+  const info=row.details;
+  const pairs=[];
+  function add(label,value) {
+    if (Array.isArray(value)) value=value.join(" · ");
+    if (value!=null && value!=="") pairs.push([label,value]);
+  }
+  add(m.protocol==="Wi-Fi"?"BSSID":"MAC",info.mac||m.sources.find(r=>r.details.mac)?.details.mac);
+  add("Vendor prefix",info.vendor);
+  const peer=m.sources.find(r=>r.source!==row.source && r.details.security);
+  if (peer && (!info.security || info.security==="Unknown")) add("Security · "+peer.source,peer.details.security);
+  if (m.protocol==="Wi-Fi") {
+    add("Network",m.name || "Hidden or unavailable");
+    if (info.security || !peer) add("Advertised security",info.security || "Unknown");
+    add("Authentication",info.auth);
+    add("Pairwise cipher",info.ciphers);
+    add("Group cipher",info.groupCipher);
+    add("Frame protection",info.pmf);
+    add("Band",info.band);
+    add("Channel",info.channel);
+    add("Channel width",info.width?info.width+" MHz":null);
+    add("Standard",info.standard);
+    add("Windows quality",info.quality!=null?info.quality+"%":null);
+    add("Capabilities",info.capabilities);
+  } else if(m.protocol==="LAN") {
+    add("Local IP",info.ip);
+    add("Link",info.connection);
+    add("Band",info.band);
+    add("Drops",info.drops);
+    add("Deauth events",info.deauth);
+  } else if(m.protocol==="BLE"){
+    add("Address type",info.addressType);
+    if (info.focused) add("Scan mode","Focused");
+
+    add("Advertisement",info.legacy==null?null:info.legacy?"Legacy":"Extended");
+    add("Connectable",info.connectable==null?null:info.connectable?"Yes":"No");
+    add("Primary PHY",({1:"1M",2:"2M",3:"Coded"})[info.phy]);
+    add("Transmit power",info.tx!=null?units(info.tx):null);
+  }
+  add("First seen",date(m.first));
+  add("Last seen",date(m.last));
+  return '<dl class="radio-facts">'+pairs.map(([label,value])=>
+    `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join("")+'</dl>';
+}
+
 function inspect() {
   const {g,row,all}=active;
   const m=row.member;
+  const compare=m.sources.length>1?`<div class="compare">${m.sources.map(r=>
+    `<div><strong>${esc(r.source)}</strong><span>${units(r.signal)}</span><small>${ago(r.last)} ago · ${r.count.toLocaleString()} readings</small>${r.details.security?`<small>${esc(r.details.security)}</small>`:""}</div>`
+  ).join("")}</div>`:"";
   const select=all.map((r,i)=>`<option value="${i}" ${r===row?"selected":""}>${esc(r.source)} · ${cellular?"Channel":short(r.member.id)}</option>`).join("");
   const actions=cellular?"":`<div class="actions">
     <button data-action="label">Rename</button><button data-action="link">Link radio</button>
     ${g.members.length>1?'<button data-action="split">Unlink radio</button>':""}
-    ${data.selectable.includes(m.id)||data.target===m.id?`<button data-action="target">${data.target===m.id?"Stop Pixel scan":"Listen on Pixel"}</button>`:""}
+    ${data.selectable.includes(m.id)||data.target===m.id?`<button data-action="target">${data.target===m.id?"Clear Pixel focus":"Focus on Pixel"}</button>`:""}
     </div>`;
   const panel=$("detail");
   const scroll=panel.scrollTop;
@@ -117,13 +176,14 @@ function inspect() {
     <div class="eyebrow">${cellular?"Channel detail":"Device detail"}</div>
     <h2>${esc(displayName(g))}</h2>
     <p>${cellular?"Shared spectrum":g.members.length>1?"Manually linked radios":m.protocol==="Wi-Fi"?"Matched by BSSID":"Matched by "+m.protocol+" address"}</p>
+    ${compare}
     <div class="line"><select id="source" aria-label="Inspect radio and receiver">${select}</select></div>
     ${cellular?"":`<p>${esc(m.name || "No advertised name")} · ${esc(m.kind || "Unknown")}</p>`}
     ${cellular?"":`<p>${esc(m.reason || "Limited evidence")}</p><p>${esc(m.evidence.join(" · "))}</p>`}
+    ${cellular?"":radioFacts(row)}
     ${actions}</div>
     <div class="block"><div class="eyebrow">Latest reading</div>
     <div class="line"><span class="big">${units(row.signal)}</span><span>${row.mhz?row.mhz+" MHz":esc(row.source)}</span></div>
-    <p>First seen on this radio · ${date(m.first)}</p>
     <p>${date(row.last)} · ${row.count.toLocaleString()} ${row.count===1?"sample":"samples"}</p></div>
     <div class="block" id="log"></div>`;
   showHistory();
@@ -250,7 +310,9 @@ function switchTab(cell) {
   $("cells").classList.toggle("active",cell);
   $("title").textContent=cell?"Cellular channels":"Signal inventory";
   $("entity").textContent=cell?"Channel":"Device";
+  $("shared").parentElement.hidden=cellular;
   $("protocol").hidden=$("receiver").hidden=cell;
+  $("shared").checked=false;
   $("protocol").value=$("receiver").value=$("search").value="";
   draw();
 }

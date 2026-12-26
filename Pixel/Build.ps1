@@ -2,6 +2,8 @@ $ErrorActionPreference='Stop'
 $build='D:\BeaconDeskBuild'
 $toolDir="$build\android-15"
 $platform="$build\android-35\android.jar"
+# Use checkout-local outputs when two developers share the installed SDK and signing key.
+$build="$PSScriptRoot\build"
 $classes="$build\receiver-classes"
 $signingKey="$env:LOCALAPPDATA\BeaconDesk\receiver-debug.jks"
 $apk="$PSScriptRoot\BeaconDesk-Receiver.apk"

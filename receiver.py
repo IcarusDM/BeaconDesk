@@ -102,7 +102,7 @@ class Receiver:
         self.message = str(p.get("status","Connected"))[:90]
         if self.address and p.get("session")==self.session and p.get("mac")==self.address:
             value = p.get("rssi")
-            if type(value) is int and -127 < value < 0:
+            if type(value) is int and -127 < value <= 20:
                 observed=p.get("sampleTime")
                 tick=p.get("sampleNanos")
                 if type(observed) is not int or not 0<observed<2**53 or not isinstance(tick,str) or not tick.isdigit():

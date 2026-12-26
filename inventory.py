@@ -12,7 +12,7 @@ from library import Library
 
 def endpoint(salt, protocol, address):
     digits = re.sub("[:-]", "", address).lower()
-    if not re.fullmatch("[0-9a-f]{12}", digits) or digits in ("0" * 12, "f" * 12):
+    if not re.fullmatch("[0-9a-f]{12}", digits) or digits in ("0" * 12, "f" * 12, "020000000000"):
         raise ValueError("Invalid radio address")
     return hmac.new(salt, f"{protocol}/{digits}".encode(), hashlib.sha256).hexdigest()[:24]
 
@@ -27,6 +27,9 @@ class Inventory(Library):
                 first REAL, last REAL, name TEXT, kind TEXT, reason TEXT, evidence TEXT);
             CREATE INDEX IF NOT EXISTS membership ON endpoints(cluster);
             CREATE TABLE IF NOT EXISTS labels(cluster TEXT PRIMARY KEY, label TEXT);
+            CREATE TABLE IF NOT EXISTS radio_details(
+                id TEXT, source TEXT, stamp REAL, metadata TEXT,
+                PRIMARY KEY(id,source));
             CREATE TABLE IF NOT EXISTS receivers(
                 id TEXT, source TEXT, last REAL, signal INTEGER, mhz INTEGER, samples INTEGER,
                 PRIMARY KEY(id,source));
@@ -40,6 +43,8 @@ class Inventory(Library):
 
     def observe(self, protocol, address, source, signal, **fields):
         key = endpoint(self.salt, protocol, address)
+        meta = fields.setdefault("details", {})
+        meta["mac"] = ":".join(re.findall("..", re.sub("[:-]", "", address).upper()))
         self.record(key, protocol=protocol, source=source, signal=signal, **fields)
         return key
 
@@ -47,18 +52,40 @@ class Inventory(Library):
         # The receiver passes the already selected PC endpoint back for Pixel BLE.
         if fields["source"] == "Pixel BLE":
             fields["protocol"] = "BLE"
+            if "details" not in fields:
+                row = self.db.execute(
+                    """
+                    SELECT json_extract(metadata,'$.mac') FROM radio_details
+                    WHERE id=? AND source='PC BLE'
+                """,
+                    (device,),
+                ).fetchone()
+                if row and row[0]:
+                    fields["details"] = {"mac": row[0], "focused": True}
         if "protocol" not in fields:
             return super().record(device, observed=observed, sample_id=sample_id, **fields)
         stamp = time.time() if observed is None else observed
         value = fields["signal"]
-        if value is not None and (type(value) is not int or not -160 <= value < 0):
+        limit = 20 if fields["protocol"] == "BLE" else -1
+        if value is not None and (type(value) is not int or value == 0 or not -160 <= value <= limit):
             return False
         if not 0 < stamp <= time.time() + 5:
             return False
         fields.setdefault("received", time.time())
         evidence = json.dumps(fields.get("evidence", []))
+        details = fields.pop("details", None)
         with self.transaction():
             if not super().record(device, observed=stamp, sample_id=sample_id, **fields):
+                # The first repeated scan after an upgrade can fill in missing metadata.
+                if details and sample_id:
+                    self.db.execute(
+                        """
+                        INSERT OR IGNORE INTO radio_details
+                        SELECT id,source,last,? FROM receivers
+                        WHERE id=? AND source=? AND last BETWEEN ? AND ?
+                    """,
+                        (json.dumps(details), device, fields["source"], stamp - 0.002, stamp + 0.002),
+                    )
                 return False
             self.db.execute(
                 """
@@ -96,6 +123,15 @@ class Inventory(Library):
             """,
                 (device, fields["source"], stamp, value, fields.get("mhz")),
             )
+            if details:
+                self.db.execute(
+                    """
+                    INSERT INTO radio_details VALUES(?,?,?,?)
+                    ON CONFLICT(id,source) DO UPDATE SET stamp=excluded.stamp,metadata=excluded.metadata
+                    WHERE excluded.stamp>=stamp
+                """,
+                    (device, fields["source"], stamp, json.dumps(details)),
+                )
         return True
 
     def edit(self, action, key, value):
@@ -125,8 +161,9 @@ class Inventory(Library):
     def inventory(self):
         rows = self.db.execute("""
             SELECT e.id,cluster,protocol,first,e.last,name,kind,reason,evidence,label,
-                   source,r.last,signal,mhz,samples
+                   r.source,r.last,signal,mhz,samples,d.metadata
             FROM endpoints e JOIN receivers r ON r.id=e.id LEFT JOIN labels USING(cluster)
+            LEFT JOIN radio_details d ON d.id=e.id AND d.source=r.source
             ORDER BY e.last DESC,e.id,r.last DESC
         """)
         groups = {}
@@ -146,6 +183,7 @@ class Inventory(Library):
             signal,
             mhz,
             count,
+            metadata,
         ) in rows:
             item = groups.setdefault(group, dict(id=group, label=label, last=last, members={}))
             member = item["members"].setdefault(
@@ -163,7 +201,14 @@ class Inventory(Library):
                 ),
             )
             member["sources"].append(
-                dict(source=source, last=stamp, signal=signal, mhz=mhz, count=count)
+                dict(
+                    source=source,
+                    last=stamp,
+                    signal=signal,
+                    mhz=mhz,
+                    count=count,
+                    details=json.loads(metadata or "{}"),
+                )
             )
         for item in groups.values():
             item["members"] = list(item["members"].values())

@@ -6,7 +6,7 @@ One observation describes one receiver hearing one signal at one time. An endpoi
 
 ## How trust works
 
-- Match normalized BLE addresses across PC and selected Pixel readings. Match Wi-Fi BSSIDs across scanners. Keep gateway client identities separate from access points.
+- Match normalized BLE addresses across PC and Pixel readings. Match Wi-Fi BSSIDs across scanners. Keep gateway client identities separate from access points.
 - Never infer one physical object from a shared SSID, vendor, signal strength or timing. Rotating addresses can produce extra rows. Reused addresses can describe different objects over time.
 - Explain every classification. A name or service offers a clue. A person can name a group, link another endpoint and undo that link without rewriting the original observations.
 - Show receiver, sample time, dBm and history together. Signal strength depends on the receiver and surroundings. Keep different receivers' traces separate.

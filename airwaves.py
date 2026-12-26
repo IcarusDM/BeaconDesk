@@ -1,6 +1,7 @@
 """Receive decoded Windows Wi-Fi access point observations via Native Wi-Fi."""
 import ctypes as c
 import time
+import wifi_info
 
 
 class Interface(c.Structure):
@@ -55,7 +56,7 @@ def sample(request=False):
                     freq=bss.frequency//1000
                     when=bss.received/10000000-11644473600
                     if not time.time()-300<when<=time.time()+1:continue
-                    rid=b""
+                    fields=rid=b""
                     base=c.addressof(bss)
                     if c.sizeof(BSS)<=bss.offset and 0<bss.length<=4096 and base+bss.offset+bss.length<=items.value+length:
                         fields=c.string_at(base+bss.offset,bss.length)
@@ -68,7 +69,7 @@ def sample(request=False):
                                 rid=fields[pos+4:pos+nbytes]
                                 break
                             pos+=nbytes
-                    observations.append((bytes(bss.bssid),bytes(bss.ssid.value[:bss.ssid.size]).decode("utf8","replace"),freq,bss.level,when,rid))
+                    observations.append((bytes(bss.bssid),bytes(c.string_at(c.addressof(bss.ssid)+4,bss.ssid.size)).decode("utf8","replace"),freq,bss.level,when,rid,wifi_info.windows(fields,bss.cap,bss.phy,bss.quality)))
             finally:
                 dll.WlanFreeMemory(items)
     finally:

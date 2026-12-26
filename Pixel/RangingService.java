@@ -202,11 +202,63 @@ public final class RangingService extends Service {
         super.onDestroy();
     }
     private volatile ScanCallback callback;
+    private volatile long lastAdvertisement;
+    private long nextScanCheck;
+    private int quietWindows;
+    private boolean legacyOnly;
+    // Keep one recent observation per advertiser between authenticated uploads.
+    private final java.util.LinkedHashMap<String, ScanResult> nearby=new java.util.LinkedHashMap<>();
+
+    private synchronized org.json.JSONArray bluetoothBatch() throws org.json.JSONException {
+        org.json.JSONArray rows=new org.json.JSONArray();
+        long now=SystemClock.elapsedRealtimeNanos();
+        java.util.Iterator<ScanResult> it=nearby.values().iterator();
+        while(it.hasNext() && rows.length()<96){
+            ScanResult result=it.next();
+            it.remove();
+            long tick=result.getTimestampNanos();
+            long age=now-tick;
+            if(age<0 || age>30000000000L)continue;
+            ScanRecord scan=result.getScanRecord();
+            JSONObject row=new JSONObject().put("mac",result.getDevice().getAddress())
+                .put("rssi",result.getRssi()).put("tick",Long.toString(tick))
+                .put("time",System.currentTimeMillis()-age/1000000L)
+                .put("connectable",result.isConnectable()).put("legacy",result.isLegacy())
+                .put("phy",result.getPrimaryPhy());
+            if(scan!=null){
+                String name=scan.getDeviceName();
+                if(name!=null)row.put("name",name.substring(0,Math.min(80,name.length())));
+                if(scan.getTxPowerLevel()!=Integer.MIN_VALUE)row.put("tx",scan.getTxPowerLevel());
+                android.util.SparseArray<byte[]> makers=scan.getManufacturerSpecificData();
+                org.json.JSONArray ids=new org.json.JSONArray();
+                for(int i=0;i<makers.size() && i<8;i++)ids.put(makers.keyAt(i));
+                row.put("makers",ids);
+                java.util.Set<ParcelUuid> services=new java.util.LinkedHashSet<>();
+                if(scan.getServiceUuids()!=null)services.addAll(scan.getServiceUuids());
+                services.addAll(scan.getServiceData().keySet());
+                org.json.JSONArray uuids=new org.json.JSONArray();
+                for(ParcelUuid uuid:services)if(uuids.length()<12)uuids.put(uuid.toString());
+                row.put("services",uuids);
+            }
+            rows.put(row);
+        }
+        return rows;
+    }
+
     private ScanCallback newCallback(){
         return new ScanCallback(){
             @Override public void onScanResult(int type,ScanResult r){
                 synchronized(RangingService.this){
-                    if(this!=callback || !r.getDevice().getAddress().equalsIgnoreCase(address))return;
+                    if(this!=callback || r==null || r.getDevice()==null)return;
+                    String mac=r.getDevice().getAddress();
+                    if(mac==null)return;
+                    lastAdvertisement=SystemClock.elapsedRealtime();
+                    if(!mac.equalsIgnoreCase(address)){
+                        ScanResult previous=nearby.get(mac);
+                        if(previous==null && nearby.size()>=1024)nearby.remove(nearby.keySet().iterator().next());
+                        if(previous==null || previous.getTimestampNanos()<r.getTimestampNanos())nearby.put(mac,r);
+                        return;
+                    }
                     if(r.getTimestampNanos()<=last)return;
                     level=r.getRssi();
                     last=r.getTimestampNanos();
@@ -215,36 +267,69 @@ public final class RangingService extends Service {
             }
             @Override public void onScanFailed(int reason){
                 if(this!=callback)return;
-                report="Scan failed ("+reason+"). Stop and retry in 30 seconds.";
+                if(reason==ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED)legacyOnly=true;
+                report="Scan failed ("+reason+"). Retrying after cooldown.";
             }
         };
     }
 
-    private synchronized void detach(){
+    private synchronized void stopWatcher(){
         if(scanner!=null) {
             try { scanner.stopScan(callback); } catch(RuntimeException ignored){}
             scanner=null;
         }
         callback=null;
+    }
+
+    private synchronized void detach(){
+        stopWatcher();
+        nextScanCheck=0;
+        lastAdvertisement=0;
+        quietWindows=0;
+        nearby.clear();
         address="";
         session=-1;
         last=0;
     }
 
     private synchronized void select(int id,String mac){
-        detach();
         session=id;
         address=mac;
-        listening=mac.isEmpty()?"Select a Bluetooth signal on the PC":"Listening for "+mac;
-        report=mac.isEmpty()?"Ready":"Waiting for signal";
-        if(mac.isEmpty())return;
+        last=0;
+        nearby.remove(mac);
+        listening=mac.isEmpty()?"All nearby Bluetooth advertisers":"Listening for "+mac+" and nearby radios";
+        report=mac.isEmpty()?"Scanning nearby BLE":"Waiting for signal";
+    }
+
+    // Called only after a verified PC exchange. A running Android scan may go
+    // silent without an error callback. Retry quiet sessions with a cooldown.
+    private synchronized void checkScanner(){
+        long now=SystemClock.elapsedRealtime();
+        if(now<nextScanCheck)return;
+        if(lastAdvertisement>0 && now-lastAdvertisement<30000L){
+            quietWindows=0;
+            return;
+        }
+        if(scanner!=null)stopWatcher();
+        lastAdvertisement=0;
+        nextScanCheck=now+Math.min(120000L,30000L << Math.min(quietWindows,2));
+        quietWindows++;
         try {
-            scanner=getSystemService(BluetoothManager.class).getAdapter().getBluetoothLeScanner();
-            ScanFilter filter=new ScanFilter.Builder().setDeviceAddress(mac).build();
-            ScanSettings settings=new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+            android.bluetooth.BluetoothAdapter adapter=getSystemService(BluetoothManager.class).getAdapter();
+            scanner=adapter.getBluetoothLeScanner();
+            ScanSettings.Builder settings=new ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES);
+            if(!legacyOnly && adapter.isLeExtendedAdvertisingSupported()){
+                settings.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED);
+            }
             callback=newCallback();
-            scanner.startScan(Collections.singletonList(filter),settings,callback);
-        }catch(RuntimeException e){report="Check Bluetooth permissions and retry.";}
+            // Match every address, including advertisers without a name or service list.
+            scanner.startScan(Collections.singletonList(new ScanFilter.Builder().build()),settings.build(),callback);
+        }catch(RuntimeException e){
+            stopWatcher();
+            report="Check Bluetooth permissions. Retry scheduled.";
+        }
     }
 
     private static class BatchConflict extends IOException {}
@@ -282,7 +367,7 @@ public final class RangingService extends Service {
                         .put("sampleTime",System.currentTimeMillis()-age/1000000L);
                 }
             }
-            body.put("radio",stats.snapshot());
+            body.put("radio",stats.snapshot().put("ble",bluetoothBatch()));
             org.json.JSONArray batch=pending();
             body.put("points",batch).put("holdConflicts",true);
             byte[] upload=body.toString().getBytes(StandardCharsets.UTF_8);
@@ -318,8 +403,9 @@ public final class RangingService extends Service {
             main.post(()->{
                 if(run!=generation)return;
                 if(session!=id || !address.equals(mac))select(id,mac);
+                checkScanner();
                 if(hasConflict)show("GPS conflict saved locally - other readings syncing");
-                else show("PC connected · "+(address.isEmpty()?"Ready":last>0 && (SystemClock.elapsedRealtimeNanos()-last)/1000000L>10000?"Signal quiet":report));
+                else show("PC connected · "+(last>0 && (SystemClock.elapsedRealtimeNanos()-last)/1000000L>10000?"Signal quiet":report));
                 reading=last>0 && (SystemClock.elapsedRealtimeNanos()-last)/1000000L<4000?level+" dBm":"— dBm";
             });
         }catch(Exception e){

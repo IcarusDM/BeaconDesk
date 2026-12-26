@@ -129,7 +129,8 @@ final class RadioStats implements SensorEventListener {
                     if(age<0||age>=180||ap.BSSID==null||ap.level>=0)continue;
                     rows.put(new JSONArray().put(ap.BSSID).put(ap.frequency).put(ap.level).put(age)
                         .put(ap.timestamp).put(System.currentTimeMillis()-(now-ap.timestamp/1000))
-                        .put(android.provider.Settings.Global.getInt(context.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,-1)));
+                        .put(android.provider.Settings.Global.getInt(context.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,-1))
+                        .put(ap.SSID).put(ap.capabilities).put(ap.channelWidth).put(ap.getWifiStandard()));
                     if(rows.length()>=100)break;
                 }
             }catch(RuntimeException ignored){}

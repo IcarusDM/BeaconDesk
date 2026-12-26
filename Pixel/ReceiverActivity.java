@@ -87,7 +87,7 @@ public class ReceiverActivity extends Activity {
                 if(routeButton.isAttachedToWindow())routeButton.postDelayed(this,1000);
             }
         });
-        box.addView(line("Background mode sends Wi-Fi channel and strength readings, cellular band summaries, motion state and your selected Bluetooth reading to this PC. Stop from the notification.",15,"#a1bacb"));
+        box.addView(line("Background mode sends Wi-Fi channel and strength readings, cellular band summaries, motion state and nearby Bluetooth advertisements to this PC. Stop from the notification.",15,"#a1bacb"));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
         setContentView(scroll);

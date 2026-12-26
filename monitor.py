@@ -6,6 +6,8 @@ import sqlite3
 import sys
 import time
 import webbrowser
+import identity
+import airwaves
 
 from aiohttp import web
 
@@ -53,10 +55,28 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
 
     async def inventory(request):
         connected = time.monotonic() - pixel.last_phone < 7 and pixel.last_phone > 0
+        groups = store.inventory()
+        now = time.time()
+        ble = {"PC BLE": 0, "Pixel BLE": 0}
+        for group in groups:
+            for member in group["members"]:
+                for row in member["sources"]:
+                    details = row["details"]
+                    if row["source"] in ble and now - row["last"] <= 60:
+                        ble[row["source"]] += 1
+                    if row["mhz"] and member["protocol"] == "Wi-Fi":
+                        freq = row["mhz"]
+                        details.update(
+                            channel=airwaves.channel(freq),
+                            band="2.4 GHz" if freq < 3000 else "5 GHz" if freq < 5930 else "6 GHz",
+                        )
+                    if "mac" in details and member["protocol"] in ("LAN", "Wi-Fi"):
+                        details["vendor"] = identity.vendor(details["mac"])
         return web.json_response(
             dict(
-                now=time.time(),
-                groups=store.inventory(),
+                now=now,
+                ble=ble,
+                groups=groups,
                 health={**sources.status, "Pixel": "Connected" if connected else "Waiting"},
                 target=pixel.target,
                 selectable=list(sources.addresses),
@@ -87,7 +107,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
         return web.json_response({"saved": True})
 
     async def background(app):
-        phone_app = web.Application(client_max_size=24576)
+        phone_app = web.Application(client_max_size=524288)
         phone_app.router.add_post("/pixel", pixel.phone)
         phone_app.router.add_get("/hello", pixel.hello)
         runner = web.AppRunner(phone_app, access_log=None)
@@ -96,6 +116,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
         try:
             await web.TCPSite(runner, "127.0.0.1", phone_port).start()
             if scan:
+                tasks.append(asyncio.create_task(asyncio.to_thread(identity.load_registry, root)))
                 for name, worker in (
                     ("Bluetooth", sources.bluetooth),
                     ("WiFi", sources.wifi),

@@ -50,3 +50,5 @@ exports/
 private/
 
 logs/
+Pixel/build/
+*.apk.idsig

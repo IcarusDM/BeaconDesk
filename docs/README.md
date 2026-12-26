@@ -23,12 +23,28 @@ The installed app has one receiver connection. Starting the PC server leaves its
 
 **Connect Pixel.cmd** intentionally switches the authorized phone's reverse tunnel and session key to this checkout. Use it when handing the Pixel to this build. It uses the installed app by default. The optional `python Pixel/connect.py --install` requires a locally built, signed APK. Tap Start receiver in the installed app. To switch back, pair with the desired checkout again.
 
-Select a live PC Bluetooth endpoint and use **Listen on Pixel**. The Android app listens for that address only. A device using a new address needs a fresh selection. Pixel Wi-Fi and cellular reports are independent. Location batches are acknowledged by the existing journal.
+Version 1.8.1 scans nearby Bluetooth LE advertisers whenever the receiver is connected. **Focus on Pixel** adds a fresh reading stream for the selected PC address while the rest of the scan continues. Clearing the focus keeps general scanning active. Version 1.7 supports a single selected address only. The GPS route control remains independent.
+
+To rebuild this version, run `powershell -NoProfile -File Pixel/Build.ps1` from the checkout on the Windows build machine. The script uses the configured Android SDK, builds under Pixel/build and signs with the existing local key. The APK, SDK outputs and signing material are excluded from Git. A replacement install needs the matching signing identity.
+
+For a Pixel already paired to this checkout, `python serve.py run --restore-link` fills in a missing ADB reverse mapping. Reconnect with Connect Pixel.cmd to explicitly replace another build’s mapping. The phone's Wi-Fi scan refresh depends on Android’s cache and permissions.
+
+The app checks scan health after successful reports. When no advertiser arrives for 30 seconds it retries, with increasing gaps up to two minutes in a quiet area. The PC shows a separate BLE address count for each receiver over the last 60 seconds.
+
+## Compare the two receivers
+
+**PC + Pixel** requires matching PC and Pixel sources on one endpoint inside the current filters. Select All receivers and a long enough time window for the Pixel Wi-Fi cache. Choose a shared row to compare latest signal, age, sample totals and advertised security. The source selector switches between separate observations. A linked group with one PC endpoint and a different Pixel endpoint cannot pass the shared-radio filter on that basis alone.
+
+Search accepts names, vendor prefixes, MAC addresses with or without separators, service IDs and security labels such as WPA3. Under Wi-Fi, BSSID is the access point radio address. Under LAN, MAC and IP refer to a client reported by the home gateway. Nearby access point security and client security are separate questions.
+
+Look for advertised authentication, ciphers, management frame protection, channel, width, band and radio standard in the detail panel. Windows and Android can report different fields for the same access point. The app labels missing or incomplete announcements as unknown and shows advertised capabilities, rather than a negotiated client session.
+
+MAC addresses, access point names, vendor clues and local client details are now stored on the PC and visible on the loopback dashboard. Private archive exports include these fields. The optional Wireshark manufacturer registry lookup downloads a prefix list. The actual MAC lookup runs locally.
 
 ## Verification
 
 - `python check.py` runs the offline suite against scratch copies. This includes archive recovery, pairing, replay, ID normalization, grouping, delayed samples and history paging.
-- `python -m pip install playwright` adds the optional browser driver. With Chrome installed and this build stopped, run `python tests/smoke.py`. It uses a disposable database with synthetic observations, a signed phone upload and replay, and tests the actual dashboard and edits at desktop and phone widths.
+- `python -m pip install playwright` adds the optional browser driver. With Chrome installed, run `python tests/smoke.py`. It uses a disposable database with synthetic observations, a signed phone upload and replay, and tests the actual dashboard and edits at desktop and phone widths.
 - After startup check the source badges, select a real endpoint and check that the sample time advances. A successful signed test covers the protocol. A physical Android scan is a separate hardware check.
 
-The rebuilt dashboard replaces the previous navigation and map panels. The first build focuses on identity and sample history. Earlier UI source and its test fixtures remain in the parent revision. See the roadmap for outstanding work.
+The rebuilt dashboard replaces the previous navigation and map panels. The first build focuses on identity and sample history. Earlier UI source and its test fixtures remain in the pre-rebuild revision. See the roadmap for outstanding work.

@@ -11,6 +11,15 @@ from bleak import BleakScanner
 import airwaves
 import gateway
 import identity
+import wifi_info
+
+
+def valid_address(mac):
+    return bool(re.fullmatch(r"[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}", mac)) and mac.lower() not in (
+        "00:00:00:00:00:00",
+        "ff:ff:ff:ff:ff:ff",
+        "02:00:00:00:00:00",
+    )
 
 
 class Collectors:
@@ -21,9 +30,20 @@ class Collectors:
         self.status = dict(Bluetooth="Starting", WiFi="Starting", Gateway="Starting")
 
     def advertisement(self, device, ad):
-        if not -127 < ad.rssi < 0:
+        if ad.rssi == 0 or not -127 < ad.rssi <= 20 or not valid_address(device.address):
             return
         hints = {}
+        details = {"tx": ad.tx_power}
+        # WinRT provides the original advertisement and scan response together.
+        raw = ad.platform_data[-1] if ad.platform_data else None
+        packet = getattr(raw, "adv", None)
+        if packet is not None:
+            try:
+                details["addressType"] = packet.bluetooth_address_type.name.title()
+                details["connectable"] = packet.is_connectable
+                details["phy"] = int(packet.primary_phy)
+            except (AttributeError, OSError, ValueError):
+                pass  # Optional metadata depends on the Windows version.
         identity.advertisement(hints, ad)
         name = ad.local_name or device.name or ""
         kind, reason = identity.identify(name, hints["services"])
@@ -32,6 +52,7 @@ class Collectors:
             device.address,
             "PC BLE",
             ad.rssi,
+            details=details,
             name=name,
             evidence=hints["companies"] + hints["services"],
             kind=kind if kind != "Unclassified" else None,
@@ -40,20 +61,26 @@ class Collectors:
         self.addresses[key] = device.address
         if self.pixel.target == key:
             self.pixel.reading("pc", ad.rssi)
-        self.status["Bluetooth"] = "Scanning"
+        self.status["Bluetooth"] = "Active BLE"
 
     async def bluetooth(self):
-        async with BleakScanner(self.advertisement):
+        async with BleakScanner(
+            self.advertisement, scanning_mode="active", service_uuids=None
+        ) as scanner:
             self.status["Bluetooth"] = "Listening"
-            await asyncio.Future()
+            while True:
+                await asyncio.sleep(10)
+                watcher = getattr(getattr(scanner, "_backend", None), "watcher", None)
+                if watcher is not None and getattr(watcher.status, "name", "") in {"ABORTED", "STOPPED"}:
+                    raise RuntimeError("Bluetooth watcher stopped")
 
     async def wifi(self):
         scans = 0
         while True:
             rows, code = await asyncio.to_thread(airwaves.sample, scans % 10 == 0)
             scans += 1
-            for mac, name, mhz, dbm, stamp, frame in rows:
-                if mac in (bytes(6), bytes([255]) * 6):
+            for mac, name, mhz, dbm, stamp, frame, info in rows:
+                if mac in (bytes(6), bytes([255]) * 6, bytes.fromhex("020000000000")):
                     continue
                 self.store.observe(
                     "Wi-Fi",
@@ -64,6 +91,7 @@ class Collectors:
                     sample_id="pc/" + stamp.hex(),
                     name=name,
                     mhz=mhz,
+                    details=info,
                     kind="Access point",
                     reason="Wi-Fi BSSID",
                     remoteId=bool(frame),
@@ -89,7 +117,10 @@ class Collectors:
                 for address, row in (directory | clients).items():
                     if not row["online"] or (address not in clients and row["link"] != "Wired"):
                         continue
-                    name = directory.get(address, {}).get("name", "")
+                    if not valid_address(address):
+                        continue
+                    entry = directory.get(address, {})
+                    name = entry.get("name", "")
                     kind, reason = identity.identify(name)
                     level = row.get("signal", "")
                     self.store.observe(
@@ -100,6 +131,13 @@ class Collectors:
                         name=name,
                         kind=kind,
                         reason=reason,
+                        details=dict(
+                            ip=row.get("ip") or entry.get("ip"),
+                            connection=entry.get("connection"),
+                            band=row.get("band", "Wired"),
+                            drops=row.get("drops"),
+                            deauth=row.get("deauth"),
+                        ),
                         link=row.get("band", "Wired"),
                     )
                 self.status["Gateway"] = "Connected" if directory else "Associations only"
@@ -119,23 +157,99 @@ class PixelRadio:
     def __init__(self, store):
         self.store = store
 
+    def ble(self, rows, now):
+        if not isinstance(rows, list):
+            return
+        for row in rows[:96]:
+            if not isinstance(row, dict):
+                continue
+            mac, level, tick, wall = (row.get(field) for field in ("mac", "rssi", "tick", "time"))
+            if (
+                not isinstance(mac, str)
+                or not valid_address(mac)
+                or not isinstance(tick, str)
+                or not re.fullmatch("[0-9]{1,20}", tick)
+            ):
+                continue
+            if (
+                type(level) is not int
+                or level == 0
+                or not -127 < level <= 20
+                or type(wall) is not int
+                or not 0 < wall < 2**53
+            ):
+                continue
+            if not -5 <= now - wall / 1000 <= 90:
+                continue
+            makers = row.get("makers", [])
+            services = row.get("services", [])
+            if not isinstance(makers, list) or not isinstance(services, list):
+                continue
+            companies = [
+                identity.MANUFACTURERS.get(code, f"Company ID {code}")
+                for code in makers[:8]
+                if type(code) is int and 0 <= code <= 65535
+            ]
+            services = [
+                v for v in services[:12] if isinstance(v, str) and re.fullmatch("[0-9a-fA-F-]{4,36}", v)
+            ]
+            name = row["name"][:80] if isinstance(row.get("name"), str) else ""
+            kind, reason = identity.identify(name, services)
+            details = {
+                k: row[k]
+                for k in ("tx", "legacy", "phy", "connectable")
+                if type(row.get(k)) in (bool, int)
+            }
+            try:
+                self.store.observe(
+                    "BLE",
+                    mac,
+                    "Pixel BLE",
+                    level,
+                    observed=wall / 1000,
+                    sample_id=f"nearby/{tick}",
+                    name=name,
+                    details=details,
+                    evidence=companies + services,
+                    kind=None if kind == "Unclassified" else kind,
+                    reason=reason,
+                )
+            except ValueError:
+                continue
+
     def ingest(self, report):
         now = time.time()
+        self.ble(report.get("ble"), now)
         aps = report.get("aps")
         for row in aps[:100] if isinstance(aps, list) else []:
-            if not isinstance(row, list) or len(row) not in (4, 7):
+            if not isinstance(row, list) or len(row) not in (4, 7, 11):
                 continue
             address, mhz, strength, age = row[:4]
-            if not isinstance(address, str) or not all(
-                type(i) is int and abs(i) < 2**63 for i in row[1:]
+            if (
+                not isinstance(address, str)
+                or not valid_address(address)
+                or not all(type(i) is int and abs(i) < 2**63 for i in row[1:7])
             ):
                 continue
             if not (2000 <= mhz <= 7200 and 0 <= age < 300 and -127 < strength < 0):
                 continue
             stamp = int(now) - age
             sample = f"legacy/{stamp}"
-            if len(row) == 7:
-                tick, wall, boot = row[4:]
+            name = ""
+            info = {}
+            if len(row) == 11:
+                name, caps, width, standard = row[7:]
+                if (
+                    not isinstance(name, str)
+                    or not isinstance(caps, str)
+                    or type(width) is not int
+                    or type(standard) is not int
+                ):
+                    continue
+                info = wifi_info.android(caps, width, standard)
+                name = name[:100]
+            if len(row) >= 7:
+                tick, wall, boot = row[4:7]
                 stamp = wall / 1000
                 sample = f"{boot}/{tick}"
             try:
@@ -146,6 +260,8 @@ class PixelRadio:
                     strength,
                     observed=stamp,
                     sample_id="pixel/" + sample,
+                    details=info,
+                    name=name,
                     mhz=mhz,
                     kind="Access point",
                     reason="Wi-Fi BSSID",
