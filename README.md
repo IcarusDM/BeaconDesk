@@ -24,7 +24,7 @@ python portable.py export E:\          # or a folder or .zip you choose
 python portable.py restore <copy>      # on the other PC
 ~~~
 
-The copy is **private** and not encrypted: history with locations and device names, settings including the ntfy alert topic, the saved database snapshots, saved imagery and the vendor list. Export works while the monitor runs. Restore needs it stopped (`python serve.py stop`, and close any monitor window). Restore refuses if history is already there; add `--set-aside` to keep the old files in a `replaced-<time>` folder.
+The copy is **private** and not encrypted: history with locations and device names, settings including the ntfy alert topic, the saved database snapshots, saved imagery and the vendor list. Export works while the monitor runs. Restore needs it stopped (`python serve.py stop`, and close any monitor window). Restore refuses if history is already there; add `--set-aside` to keep the old files in a `replaced-<time>` folder. If a restore is cut off, do not start BeaconDesk until `history.db` and `history.db-wal` from that folder are back together.
 
 Not in the copy:
 

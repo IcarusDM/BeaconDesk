@@ -52,3 +52,12 @@ The outside old monitor stopped on its own about 03:00 and the keeper started th
 - No adb, device, keeper restart, keys, logs or data.
 - Live check, reported by the Director: keeper restarted 2026-12-26 09:31 on 7fd10fd. The Director removed the phone's 18770 forward; the keeper restored it within 45 s, logged "restored the phone link on port 18770", and the phone showed "PC connected". Earlier that morning, after the owner turned wireless debugging on, the phone appeared in adb devices without an `adb connect` from us.
 - Not tested: a full wireless-debugging off/on or phone reboot with the keeper running, and the adb server surviving a keeper stop.
+
+## BD-04
+
+- Base a42d840. Role files and records audited against the code and past rounds. Standing merge/push authority now written in ORCHESTRATOR.md. Recorded that leads may write small tasks themselves (as BD-02 and BD-03 did), always with independent review. Live diagnosis the owner asks for is the Director's, not triage's. No gate loosened.
+- 4acf1fe: portable.py (copy and restore), invalid GPS points held on the phone and kept on the PC in a new rejected_fixes table, connect.py lists one Pixel once. Initial check.py: 3 errors (no portable module, invalid point rejected the batch, no rejected_fixes) and 4 failures (3 legacy table comparisons expecting the new table, the Pixel listed twice). The portable tests themselves first ran against finished code, so only the missing module failed first.
+- check.py change: SQLite files are now allowed inside the check's own temporary folder, needed to test the copy with real database files.
+- Independent review approved 4acf1fe with no hold findings. It found two crafted names that got past the new database guard. 058023e closes them and fixes restore order (write-ahead log first), failed-rollback message, snapshot ages and bad-copy errors; failing-first. The reviewer approved 058023e; its note on warning about a cut-off restore is now in README and DIRECTOR.md.
+- Old-phone-build 409 blocker: closed for the installed app, since 1.7 sends holdConflicts.
+- No adb, device, server restart, keys, logs, real database or run of portable.py on real data.
