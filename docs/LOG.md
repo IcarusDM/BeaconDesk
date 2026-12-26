@@ -1,5 +1,9 @@
 # Work log
 
+## Standalone repository
+
+The owner requested a project-only repository. Imported the four BeaconDesk revisions into main, omitting the old APK throughout history. Updated the Director handoff and project paths. The original repository and its branches remain available. No app or device operations.
+
 ## Bootstrap / codex/beacondesk-director
 
 - Added project-local Director, Core and Map & Library responsibilities. Kept CAP-3D outside their authority. Found no previous BeaconDesk suite. Added a synthetic archive check.

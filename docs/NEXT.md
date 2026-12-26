@@ -9,4 +9,4 @@ Base is the approved BeaconDesk integration tip. Record its exact SHA before ass
 
 Core holds Pixel/ and check.py. No Android edits in this round. Core and UI agree through Director on trip/after/until and observations/session/after/until before starting. No other file reservations. Queue M1 for Core via Director. Independent privacy review required for both.
 
-Open questions: approve ordering above, decide integration branch and standing push scope, and decide when to schedule a separate local upgrade review. These block integration and live validation only. Continue synthetic review while waiting.
+Open questions: confirm the task ordering, decide standing merge and push authority for main, and choose when to schedule a separately approved local upgrade review. Continue independent synthetic work while waiting.

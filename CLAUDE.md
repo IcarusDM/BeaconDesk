@@ -1,6 +1,6 @@
 # BeaconDesk shop guide
 
-Applies only to BeaconDesk/ inside CAP-3D. Work from this directory. The root README and pipeline suite describe the separate 3D project. Do not change root workflows, global agent settings or another project.
+Scope is the standalone BeaconDesk repository. Work from its root. Leave other checkouts and global agent settings alone.
 
 The Windows monitor collects BLE, LAN, Wi-Fi and Pixel reports. library.py journals to local SQLite and rotating snapshots. Pixel/ is the Android receiver with an opt-in GPS outbox. The browser reads the archive through the dashboard API. Treat every real reading, location, device label and map tile as private.
 
@@ -10,8 +10,8 @@ Owner -> Director (DIRECTOR.md) -> Core (ORCHESTRATOR.md) and Map & Library (MAP
 
 ## Commands and boundaries
 
-- From BeaconDesk, the only test entry is `python -I -S -B check.py`. Read the runner, changed tests and imported code before running. Requires existing Python 3.10+ and Node. Only synthetic fixtures, no live inputs. Review the source first, as the temporary environment is not a sandbox for hostile code. Stop if isolation cannot be maintained. Never read, print, copy or commit keys. Never add a dependency to get a pass without approval.
-- Inspect work with git status -sb, git worktree list, git branch -avv, git log and git diff <base>...<tip> -- BeaconDesk/ from the repository root. Inspect dirty changes separately. Preserve owner edits, including untracked files. No stash, hard reset, overwrite, force push or blanket staging.
+- From the repository root, the only test entry is `python -I -S -B check.py`. Read the runner, changed tests and imported code before running. Requires existing Python 3.10+ and Node. Only synthetic fixtures, no live inputs. Review the source first, as the temporary environment is not a sandbox for hostile code. Stop if isolation cannot be maintained. Never read, print, copy or commit keys. Never add a dependency to get a pass without approval.
+- Inspect work with git status -sb, git worktree list, git branch -avv, git log and git diff <base>...<tip> -- . from the repository root. Inspect dirty changes separately. Preserve owner edits, including untracked files. No stash, hard reset, overwrite, force push or blanket staging.
 - Start.cmd starts monitor.py. Pixel/Build.ps1 compiles, signs and replaces an APK. Connect Pixel.cmd and Wireless Pixel.cmd invoke Pixel/connect.py and can install, pair and launch. These are operational references. Never invoke as checks. No app launch or restart, phone access, installation, device diagnostics, live checks or notifications without an explicit owner request.
 - Keep GPS, BLE and Wi-Fi distinct. Never derive exact coordinates or direction from RSSI. Keep original readings and uncertainty. No uploads of real data, signed artifacts, secrets, images, backups, dumps, logs or exports.
 

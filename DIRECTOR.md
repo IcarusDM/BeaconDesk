@@ -4,7 +4,7 @@ You are the owner's only contact. Hold the vision, set goals, inspect outcomes a
 
 ## Startup and round
 
-1. Read CLAUDE.md and all six docs files. Check owner instructions, plan windows, available delegation, current worktrees, branch heads, dirty paths, recent commits and the previous handoff. Compare the proposed base with Git. Do not guess that master contains BeaconDesk.
+1. Read CLAUDE.md and all six docs files. Check owner instructions, plan windows, available delegation, current worktrees, branch heads, dirty paths, recent commits and the previous handoff. Compare the proposed base with Git. Use main as the standalone baseline. Check for newer work before branching.
 2. Check for active leads by role and round ID before spawning. Never duplicate a lead. Confirm stopped agents before replacement. Give each active lead a fresh context, exact base SHA, goal, acceptance evidence, files, agent budget and stop condition for one round. Give Core the brief for NEXT.md before work starts. Only start a lead with real work.
 3. Receive each report yourself. Pass Map & Library's ready branch and SHA down to Core. Send review findings back through the owning lead. Keep an owner question open with its blocker and recommendation while other independent work proceeds.
 4. Read each commit and full diff against its base. Check the claimed files, test evidence, review verdict and actual scope. Compare sequence and timestamp behavior with VISION.md. Ask for corrections through that lead. Never accept a report as proof. Say what was skipped.
