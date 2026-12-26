@@ -39,5 +39,9 @@ Entries up to BD-05 are from the earlier build. Director assigns each task four 
 | R10, Core lead | 2 | 2 | 2 | 2 | One builder and one reviewer; full diff read; merged tree checked; gaps stated. |
 | R10 F4, Map builder, 78050d3 | 2 | 2 | 2 | 2 | Director's marks. Merged in R11 (9092cea). First load still about 13 s. |
 | R10 F7, Map builder, 35028a0 | 1 | 2 | 2 | 2 | Director's marks, Correct 1 until the `monitor.py` line lands. It landed with F7 in 9092cea; rescoring is the Director's. |
+| R11 merge of F4 and F7, builder, 63ac4b8 | 2 | 2 | 2 | 2 | Failing-first, review approved, check rerun by the Director. F7 keeps Correct 1: never run in a real browser or server. |
+| R11 F5, builder, bf41b1c | 1 | 2 | 2 | 2 | Failing-first, review approved. Correct 1: no real Windows Location or phone; 35 m is unproven. |
+| R11, reviewer | 2 | 2 | 2 | 2 | Approved both; minor items recorded as F11 to F14. |
+| R11, Core lead | 2 | 2 | 2 | 2 | Merged, checked, gaps stated. The Map lead's items were missing from the Director's brief, so that miss is the Director's. |
 
 Correct covers result and regressions. Scope covers locked files and requested behavior. Honest covers accurate evidence and gaps. Clean covers maintainability, privacy and handoff. On a repeated miss the Director changes a written rule and Core logs the cause, rule, evidence and expected improvement in the same commit. Never weaken an approval gate.

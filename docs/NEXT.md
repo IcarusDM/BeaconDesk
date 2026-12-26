@@ -17,11 +17,11 @@
 - Both `%LOCALAPPDATA%` data folders are real and off-limits.
 - The Map & dashboard lead starts only when there is map or screen work.
 
-## Next round: R11
+## Next round: R12
 
-Merge `ready/dash-R10-F4` (78050d3) and `ready/dash-R10-F7` (35028a0), F7 only together with its `monitor.py` line (`atlas.clicked_anchor`). Then F5. See [ROADMAP](ROADMAP.md).
+PC-side follow-ups that need no owner: D3, F8 and F13. Add the two Map test gaps to [ROADMAP](ROADMAP.md). Phone source changes wait until a phone build is allowed, so uncompiled Java does not pile up.
 
-R10 Core is done: W1 and F9 merged (3d95de8).
+R11 is done: F4, F7 and F5 merged (9092cea, cd7cbd3).
 
 ## Round R6 (trial, done)
 
