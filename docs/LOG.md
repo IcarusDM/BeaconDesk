@@ -92,3 +92,30 @@ The outside old monitor stopped on its own about 03:00 and the keeper started th
 - e08f290 merges Map & Library 3521fa3. Check: 70 Python tests, 17 radar, 11 route and 4 signal cases. Second independent review approved e08f290 with estimation on. Records and README follow it (text only).
 - Scores: R1 (radar view, Director) Correct 1, Scope 2, Honest 2, Clean 2.
 - No adb, server stop or restart, real data, keys or logs. The main checkout was not changed.
+
+## R7 G2, review of aa698f6..3a0ddb4 (2026-12-26)
+
+Independent read-only review of 6 commits, 39 files. Verdict: HOLD. The code is already on main and live. It is not clean until findings 1-3 are fixed or checked. All findings still exist at 7710789 (no product source changed since 3a0ddb4). The check passed there with 91 tests.
+
+Major:
+1. `Pixel/RangingService.java:247-253` (Core). No null check on manufacturer or service data. If Android returns null for a packet it cannot parse, the upload throws and the BLE batch is lost. Missing checks confirmed by the Core lead; the failure was not run (medium).
+2. `Pixel/RangingService.java:342-343` (Core). One empty scan filter replaced the per-address filter. Android may suspend that with the screen off. Needs a phone test (owner) (medium).
+3. `monitor.py:42-47,156-158,229` (Core). Another web page can load `/api/imagery/...?cached=1` and learn from success or failure which tiles are saved, which can locate the home. Without `cached=1` it can force tile downloads. Read, not reproduced (high for server logic).
+
+Medium:
+4. `atlas.py:142-196,260`, `monitor.py:115-126` (Map). Solver took 12.9 s for 40 made-up radios and 14,400 samples.
+5. `monitor.py:188-196`, `Pixel/WalkGuide.java:25-28` (Core). A Windows Location refresh that moves about 11 m resets walking-guide progress.
+
+Minor:
+6. `Pixel/RangingService.java:232-233,385` (Core). BLE rows are removed before the PC acknowledges them.
+7. `monitor.py:63-93`, `inventory.py:161` (Core). Inventory grows without limit; 20,000 endpoints gave 0.27 s and 8 MB per poll.
+8. `atlas.js:245-249`, `atlas.py:127` (Map). A clicked PC position counts as accurate to 4 m at any zoom, with no way back to automatic.
+9. `wifi_info.py:147-148` (Core). An OWE transition open network is labelled protected. The Android string is unverified.
+10. `Pixel/ServerSnap.java:77-84` (Core). The server-location button stays disabled while the PC is unreachable.
+
+For the owner to know, by design: aerial imagery is on by default and can send tile numbers near the home to USGS and Esri; the server asks Windows Location every 30 minutes with no opt-out.
+
+Covered: range diff and related code; Host and Origin checks, loopback binding, escaping of device names, signed server position, no new Android permissions, schema upgrade from aa698f6 (probe). No problem found there. Not covered: Java compile and phone behaviour, real browser, running server, Windows Wi-Fi and Location, real tiles and data, `tests/smoke.py`, `server.py` PowerShell lookup. Read mainly as the combined diff, not commit by commit.
+
+Review records: neither aa698f6 nor any of the six commits had one. Checked LOG, SCORECARD, ROADMAP, HANDOFF, README, commit messages and `radar-mapping`, which does not contain aa698f6. aa698f6 itself is outside this range and is still unreviewed.
+

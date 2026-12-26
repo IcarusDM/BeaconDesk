@@ -31,9 +31,17 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | --- | --- | --- | --- | --- |
 | T1 | integrated | Tests for the router client table (trial). | Core | nothing |
 | G1 | doing | Run tests for `collectors.py`, `airwaves.py`, `identity.py` and the rest of `gateway.py`. | Core | nothing |
-| G2 | review | Independent review of `aa698f6..3a0ddb4`. | Core | nothing |
+| G2 | integrated | Independent review of `aa698f6..3a0ddb4`. | Core | nothing |
 | D1 | proposed | Every path that upgrades an old database saves a copy first. Today only the keeper (`serve.py`) does. | Core | nothing |
 | D2 | proposed | Prove export and restore on real data. | Director | owner |
 | S1 | proposed | Drop the legacy `X-Receiver` raw-key header once no phone app at 1.6 or older is installed. | Core | owner confirms the phone |
 | S2 | proposed | Rotate `monitor.log` while running, not only at monitor start. | Core | nothing |
 | M1 | proposed | Offline UI tests in `tests/ui/`; today the dashboard scripts are only syntax-checked. | Map | nothing |
+| G3 | proposed | Review `5c73645..aa698f6` (the rebuild), which has no review record. | Core | nothing |
+| F1 | proposed | Null checks in the phone's BLE batch (R7 finding 1). | Core | phone build: owner |
+| F2 | proposed | Check and fix BLE scanning with the screen off (finding 2). | Core | phone test: owner |
+| F3 | proposed | Refuse cross-site imagery requests (finding 3). | Core | nothing |
+| F4 | proposed | Speed up or bound the map solver (finding 4). | Map | nothing |
+| F5 | proposed | Small Windows Location moves must not reset the walking guide (finding 5). | Core | nothing |
+| F6 | proposed | Findings 6, 7, 9, 10. | Core | phone parts: owner |
+| F7 | proposed | Finding 8, clicked PC position. | Map | nothing |
