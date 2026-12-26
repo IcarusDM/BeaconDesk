@@ -5,19 +5,18 @@
     python serve.py stop     stop the keeper, and the monitor if the keeper started it
 
 A monitor that is already running (started some other way) is watched, never
-killed; if it goes away the keeper starts this checkout's monitor. Before this
-code first opens an older history database, a copy is saved beside it.
+killed; if it goes away the keeper starts this checkout's monitor. The monitor
+itself saves a copy before it upgrades an older history database (library.py),
+and is not counted as hung while that copy is being written.
 With run --restore-link the keeper also restores the phone's link: see restore_phone_link.
 Leave automatic phone linking off when another build is using the Pixel.
 """
-from contextlib import closing
 from functools import partial
 from pathlib import Path
 import os
 import re
 import shutil
 import socket
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -54,21 +53,13 @@ def port_busy(port):
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
-def backup_before_upgrade():
-    """Copy an old-format history database before newer code changes its tables."""
-    db = DATA / "history.db"
-    if not db.exists():
-        return
-    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as source:
-        columns = {row[1] for row in source.execute("PRAGMA table_info(measurements)")}
-        if not columns or "session" in columns:
-            return
-        target = DATA / "history.before-upgrade.db"
-        pending = target.with_suffix(".pending")
-        with closing(sqlite3.connect(pending)) as copy:
-            source.backup(copy)
-    pending.replace(target)
-    say(f"saved a copy of the history database before the upgrade: {target.name}")
+def copying(started):
+    """True while the monitor started at this time is copying the database before an upgrade."""
+    try:
+        # An older file is left from an earlier run and says nothing about this one.
+        return (DATA / "history.before-upgrade.pending").stat().st_mtime >= started
+    except OSError:
+        return False
 
 
 def kill_child_with_me():
@@ -168,7 +159,6 @@ def watch_phone():
 
 
 def start():
-    backup_before_upgrade()
     log = LOGS / "monitor.log"
     if log.exists() and log.stat().st_size > LOG_MAX:
         log.replace(LOGS / "monitor.old.log")
@@ -180,6 +170,7 @@ def start():
 
 def keep(lock):
     process, started, next_try, wait, misses, outside = None, 0.0, 0.0, 0, 0, False
+    quiet = 0.0  # the grace period runs from here: the start, or the end of its database copy
     try:
         while not STOP.exists():
             lock.settimeout(0)  # drain status connections
@@ -199,7 +190,8 @@ def keep(lock):
                     outside = False
                     try:
                         process, started, misses = start(), now, 0
-                    except (OSError, sqlite3.Error) as error:
+                        quiet = now
+                    except OSError as error:
                         next_try = now + MAX_WAIT_S
                         say(f"could not start the monitor: {type(error).__name__}: {error}")
             else:
@@ -210,7 +202,9 @@ def keep(lock):
                     misses = 0
                     if now - started > HEALTHY_S:
                         wait = 0
-                elif now - started >= GRACE_S:
+                elif copying(started):
+                    quiet, misses = now, 0
+                elif now - quiet >= GRACE_S:
                     misses += 1
                     if misses >= MISSES:
                         why = "stopped answering"
