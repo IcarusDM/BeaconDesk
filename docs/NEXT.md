@@ -17,11 +17,11 @@
 - Both `%LOCALAPPDATA%` data folders are real and off-limits.
 - The Map & dashboard lead starts only when there is map or screen work.
 
-## Next round: R10
+## Next round: R11
 
-Core: W1 (limit how often PC Bluetooth readings are stored per device) and F9. Map & dashboard: F4 and F7. See [ROADMAP](ROADMAP.md) and [LOG](LOG.md).
+Merge `ready/dash-R10-F4` (78050d3) and `ready/dash-R10-F7` (35028a0), F7 only together with its `monitor.py` line (`atlas.clicked_anchor`). Then F5. See [ROADMAP](ROADMAP.md).
 
-R9 is done: D1 merged (37632b5), G3 recorded with a HOLD.
+R10 Core is done: W1 and F9 merged (3d95de8).
 
 ## Round R6 (trial, done)
 
