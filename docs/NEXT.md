@@ -1,12 +1,15 @@
-# Next round BD-01
+# Next round BD-02 (proposed only, not started)
 
-Base is the approved BeaconDesk integration tip. Record its exact SHA before assigning work. No active file locks at handover. Confirm usage before delegation.
+The Director has not approved or started this round. Record the exact base SHA and usage before assigning work. No active file locks.
 
-| ID | Lead | Exclusive paths | Acceptance |
-| --- | --- | --- | --- |
-| C1 | Core | library.py, tests/test_archive.py | Reopen synthetic legacy history twice, retain every row, reject conflicting retries without replacing a fix, keep unrelated trips moving. |
-| M1 | Map & Library | routes.js, tests/ui/ | Exercise delayed A to B to A selections, snapshot pagination and export identity with synthetic data. Preserve split sections and mirrored BLE paths. |
+| ID | Lead | State | Exclusive paths | Acceptance |
+| --- | --- | --- | --- | --- |
+| P1 | Core | proposed | Pixel/connect.py, its synthetic test, check.py only if needed to run it | High priority. Failing-first case for the missing `import re` (pairing through the script cannot complete), then the smallest fix. No device, adb or install. Independent review required. |
+| M2 | Map & Library | proposed | routes.js, tests/ui/ | Reproduce or rule out a second late fix being missed because loadTrip judges completeness by row count, then omitted from an export. |
+| M3 | Map & Library | proposed | signals.js, tests/ui/ | Live mirrored BLE paths split at gaps in pathLayer. |
 
-Core holds Pixel/ and check.py. No Android edits in this round. Core and UI agree through Director on trip/after/until and observations/session/after/until before starting. No other file reservations. Queue M1 for Core via Director. Independent privacy review required for both.
+Pixel/ is limited to one builder. P1 and Map tasks do not share paths. check.py today copies only library.py and the tests, so a test of connect.py needs that accounted for without weakening the check.
 
-Open questions: confirm the task ordering, decide standing merge and push authority for main, and choose when to schedule a separately approved local upgrade review. Continue independent synthetic work while waiting.
+Standing owner decisions (chat, 2026-12-26): Core may merge to main and push to origin once the check and independent review pass. No deploys, phone installs, app launches, device access, live checks, or real database or log reads.
+
+Open question: choose when to schedule a separately approved local upgrade review. Read the release blockers in ROADMAP.md first.

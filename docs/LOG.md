@@ -14,3 +14,12 @@ The owner requested a project-only repository. Imported the four BeaconDesk revi
 ## Server keeper
 
 Rule change: the Director starts `serve.py` and keeps it running. Why: the owner asked for it on 2026-12-26. Better product: recording doesn't stop unnoticed. Tested with a fake monitor, spare ports and a made-up database: outside monitor left alone, takeover with backup, restart after a kill, stop. Not tested: the real monitor under the keeper, the real database upgrade, a hung monitor, the keeper being force-killed.
+
+## BD-01
+
+- Base 3e07295. C1 (1f3eb75) added synthetic tests for legacy upgrade and two reopens, row retention, conflicting retries and unrelated trips. library.py unchanged; the existing code met all four at the Library level, so there was no pre-fix failure.
+- M1 (46a25fc) fixed three delayed-selection faults in routes.js with a failing-first record: a selected fix overwritten by a late page, Export readings left enabled with the previous device's snapshot after a name-filter rename, and a partial BLE path after placement A-B-A. Added tests/ui/routes.test.js.
+- Integration gate for the earlier archive cases: retroactive, partial evidence, never failing-first. Run against 26cb0fb library.py, the original five showed 2 behavioural failures, 1 partly behavioural, and 2 that failed only on a missing interface (old behaviour seen by a separate probe). Of C1's six new tests, one failed behaviourally. Old code did not overwrite a conflicting fix; it silently acknowledged it.
+- Independent read-only review of 26cb0fb..54ac0f8, serve.py and check.py: no hold findings. Security, data-loss and privacy items were sent to the Director, who held the merge, then lifted the hold because this round introduces and worsens none of them. All findings are in ROADMAP. Older source listed there was never reviewed.
+- Combined tree 3defdc8: 11 archive tests and 8 UI cases passed. Merged to main and pushed under the owner's 2026-12-26 authority. No deploy, app launch, device access or real data. The Director reported that the running monitor predates this checkout, so the merge has no live effect.
+- Scores: C1 2/2/2/2, M1 2/2/2/2. No repeated miss, no rule change.
