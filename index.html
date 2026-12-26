@@ -12,7 +12,7 @@
 <body>
 <header><div class="bar">
   <div class="brand"><i></i>BeaconDesk</div>
-  <nav><button data-tab="live" class="active">Live radar</button><button data-tab="signals">Radio</button><button data-tab="routes">Map</button><button data-tab="pixel">Pixel</button><button data-tab="devices" class="phoneOnly">Devices</button><button data-tab="history">Activity</button><button data-tab="settings">Settings</button></nav>
+  <nav><button data-tab="live" class="active">Overview</button><button data-tab="radar">Radar</button><button data-tab="signals">Radio</button><button data-tab="routes">Map</button><button data-tab="pixel">Pixel</button><button data-tab="devices" class="phoneOnly">Devices</button><button data-tab="history">Activity</button><button data-tab="settings">Settings</button></nav>
   <span id="status">Connecting</span>
 </div></header>
 <main>
@@ -46,6 +46,41 @@
   <div class="panel"><h2>Unknown signal activity</h2><p>Recent detections, range changes and Wi-Fi arrivals or departures.</p><div id="arrivals"></div></div>
   <div class="panel"><h2>Device lookup</h2><form id="lookup"><input required id="term" maxlength="120" placeholder="MAC, prefix or model name"><button>Look up</button></form><p id="answer"></p>
   <small>Bluetooth addresses may rotate. Nearby signals can come from the same device. A new signal alone can’t establish a person’s arrival.</small></div>
+</section>
+<section id="radarView" hidden>
+ <div class="heading"><h1>Radar</h1><small id="sweepStatus" role="status">Waiting for radar data</small></div>
+ <div class="panel">
+  <div id="sweepKinds" class="sweepKinds" role="group" aria-label="Signal sources: legend and filters"></div>
+  <div class="sweepControls">
+   <label class="sweepCheck"><input type="checkbox" id="sweepLive" checked> Live now only</label>
+   <select id="sweepOwn" aria-label="Ownership"><option>All owners</option><option>Marked mine</option><option>Not marked mine</option></select>
+   <input type="search" id="sweepSearch" placeholder="Filter by name or reference" aria-label="Filter radar entries">
+  </div>
+  <div class="sweepControls">
+   <button type="button" id="sweepZoomIn" aria-label="Zoom in">+</button><button type="button" id="sweepZoomOut" aria-label="Zoom out">−</button>
+   <button type="button" id="sweepRecenter">Recenter</button><button type="button" id="sweepAerial">Load US imagery</button>
+   <button type="button" id="sweepAdjust" aria-pressed="false" disabled>Move home on map</button>
+  </div>
+  <small id="sweepCredit">USGS · loading imagery shares visible tile coordinates with The National Map.</small>
+  <canvas id="sweepCanvas" tabindex="0" aria-label="Map of estimated signal areas. The same entries are listed below."></canvas>
+  <p id="sweepCount"></p>
+  <small>Dashed circles are estimated areas, drawn to scale; circles under 10 pixels are enlarged. Dotted rings around home group signals without a position by strength: their direction and distance are unknown.</small>
+ </div>
+ <div class="sweepGrid">
+  <div class="panel"><h2>Details</h2><div id="sweepDetails"></div></div>
+  <div class="panel"><h2>Home location</h2><p id="homeState">Waiting for radar data</p>
+   <form id="homeForm" class="sweepControls">
+    <label>Latitude <input id="homeLat" type="number" step="any" min="-85" max="85" autocomplete="off"></label>
+    <label>Longitude <input id="homeLon" type="number" step="any" min="-180" max="180" autocomplete="off"></label>
+    <button class="primary">Save home</button>
+   </form>
+   <div class="sweepControls"><button type="button" id="homeLocate">Use this PC's location</button><button type="button" id="homeClear" disabled>Clear home</button></div>
+   <p id="homeMessage" role="status"></p>
+   <small>The location button asks your browser, which may contact its own location service.</small>
+  </div>
+  <div class="panel"><h2>On the map</h2><div id="sweepPlaced" class="sweepList"></div><div id="sweepPlacedPager" class="sweepControls"></div></div>
+  <div class="panel"><h2>Without a position</h2><p>Direction and distance are unknown.</p><div id="sweepUnplaced" class="sweepList"></div><div id="sweepUnplacedPager" class="sweepControls"></div></div>
+ </div>
 </section>
 <section id="routes" hidden>
  <div class="heading"><h1>Travel history</h1><small id="archiveStatus"></small></div>
