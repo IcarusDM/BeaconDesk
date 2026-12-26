@@ -4,7 +4,7 @@ Base 87a8d68. Sole Core lease. Usage at planning 5% of 5-hour, 42% weekly. Owner
 
 | ID | Lead | State | Paths | Result |
 | --- | --- | --- | --- | --- |
-| K1 | Core | integrated | serve.py, check.py, tests/test_serve.py | a2ba96c. The keeper restores the 18770 forward; separate read-only review approved. Keeper restart and device check are pending with the Director. |
+| K1 | Core | integrated | serve.py, check.py, tests/test_serve.py | a2ba96c. The keeper restores the 18770 forward; separate read-only review approved. Keeper restarted and a removed forward restored on the phone; full off/on or reboot not tested. |
 
 No active file locks. Core wrote it in ../bd-work/R3-K1 (no builder).
 

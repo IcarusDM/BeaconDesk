@@ -10,7 +10,9 @@ Phone update, 2026-12-26, done by the Director with the owner's approval: the mo
 
 BD-03 (a2ba96c on base 87a8d68): the keeper now restores the 18770 forward by itself. No locks or pending reviews; worktree ../bd-work/R3-K1 holds nothing outstanding.
 
-First next action: restart the keeper so it runs this code, then verify on the phone that turning wireless debugging off and on brings back "PC connected". If it does not, check whether adb reconnected the phone at all; phone access needs the owner's yes.
+The keeper was restarted 2026-12-26 09:31 on 7fd10fd. After the Director removed the phone's 18770 forward, the keeper restored it within 45 s and the phone showed "PC connected".
+
+First next action: with the keeper running, turn wireless debugging off and on (or reboot the phone) and check that "PC connected" returns. If it does not, check whether adb reconnected the phone at all. Also still untested: the adb server surviving a keeper stop. Phone access needs the owner's yes.
 
 Still unproven: that an ordinary app is blocked from PairActivity.
 

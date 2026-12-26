@@ -50,3 +50,5 @@ The outside old monitor stopped on its own about 03:00 and the keeper started th
 - Initial check.py: 7 errors (the new functions did not exist) and 1 failure (job flags lacked breakaway). Final: 31 Python tests and 8 UI cases passed.
 - Independent read-only review of 87a8d68..a2ba96c approved; non-blocking notes are in ROADMAP.
 - No adb, device, keeper restart, keys, logs or data.
+- Live check, reported by the Director: keeper restarted 2026-12-26 09:31 on 7fd10fd. The Director removed the phone's 18770 forward; the keeper restored it within 45 s, logged "restored the phone link on port 18770", and the phone showed "PC connected". Earlier that morning, after the owner turned wireless debugging on, the phone appeared in adb devices without an `adb connect` from us.
+- Not tested: a full wireless-debugging off/on or phone reboot with the keeper running, and the adb server surviving a keeper stop.
