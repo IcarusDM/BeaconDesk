@@ -422,6 +422,7 @@ async def api(req):
 async def background(app):
     phone_app=web.Application(client_max_size=24576)
     phone_app.router.add_post("/pixel",pixel.phone)
+    phone_app.router.add_get("/hello",pixel.hello)
     phone_runner=web.AppRunner(phone_app,access_log=None)
     await phone_runner.setup()
     await web.TCPSite(phone_runner,"127.0.0.1",18770).start()

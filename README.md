@@ -19,7 +19,7 @@ The check uses a temporary workspace and synthetic data. Windows runtime, browse
 ## Local components
 
 - **Windows** uses monitor.py, receiver.py and library.py. Start.cmd launches the monitor. History, backups, imagery and pairing material belong in the local Windows profile.
-- **Android** source lives in Pixel/. Build.ps1 expects local Android build tools and signing setup. Build locally before using a connection script. Connecting can install and launch the receiver.
+- **Android** source lives in Pixel/. Build.ps1 expects local Android build tools and signing setup. Build locally before using a connection script. Connecting can install and launch the receiver. Every app on the phone can reach a forwarded port, so the phone dashboard is forwarded only with `python Pixel\connect.py --phone-dashboard`.
 - **Dashboard** uses index.html, dashboard.js, signals.js and routes.js. Loading external aerial imagery shares visible tile coordinates with the provider.
 
 Keep real device identifiers, records, maps, exports, credentials and compiled packages out of commits.

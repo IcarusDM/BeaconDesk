@@ -248,11 +248,29 @@ public final class RangingService extends Service {
     }
 
     private static class BatchConflict extends IOException {}
+    private static class Unverified extends IOException {}
+
+    // Loopback only. Another app can take this port while adb is not forwarding it.
+    private static HttpURLConnection open(String path,String nonce) throws IOException {
+        HttpURLConnection connection=(HttpURLConnection)new URL("http://127.0.0.1:18770"+path).openConnection(Proxy.NO_PROXY);
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(2500);
+        connection.setReadTimeout(3000);
+        connection.setRequestProperty("X-Nonce",nonce);
+        return connection;
+    }
 
     private void exchange(int run) {
         if(run!=generation)return;
         HttpURLConnection connection=null;
         try{
+            // The PC proves it holds the key before any reading or GPS point leaves the phone.
+            String hello=LinkAuth.nonce();
+            connection=open("/hello",hello);
+            connection.getResponseCode();
+            if(!LinkAuth.matches(LinkAuth.sign(secret,"hello",hello,null),connection.getHeaderField("X-Proof")))
+                throw new Unverified();
+            connection.disconnect();
             long sample;
             JSONObject body;
             synchronized(this){
@@ -267,23 +285,26 @@ public final class RangingService extends Service {
             body.put("radio",stats.snapshot());
             org.json.JSONArray batch=pending();
             body.put("points",batch).put("holdConflicts",true);
-            connection=(HttpURLConnection)new URL("http://127.0.0.1:18770/pixel").openConnection(Proxy.NO_PROXY);
-            connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(2500);
-            connection.setReadTimeout(3000);
+            byte[] upload=body.toString().getBytes(StandardCharsets.UTF_8);
+            String nonce=LinkAuth.nonce();
+            connection=open("/pixel",nonce);
             connection.setRequestMethod("POST");
-            connection.setRequestProperty("X-Receiver",secret);
+            connection.setRequestProperty("X-Auth",LinkAuth.sign(secret,"phone",nonce,upload));
             connection.setRequestProperty("Content-Type","application/json");
             connection.setDoOutput(true);
             try(OutputStream out=connection.getOutputStream()){
-                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                out.write(upload);
             }
             int responseCode=connection.getResponseCode();
             if(responseCode==409 || responseCode==400)throw new BatchConflict();
-            JSONObject reply;
-            try(BufferedReader input=new BufferedReader(new InputStreamReader(connection.getInputStream(),StandardCharsets.UTF_8))){
-                reply=new JSONObject(input.readLine());
+            byte[] answer;
+            try(InputStream input=connection.getInputStream()){
+                answer=LinkAuth.read(input,65536);
             }
+            // Checked before acknowledge, which deletes queued points.
+            if(!LinkAuth.matches(LinkAuth.sign(secret,"reply",nonce,answer),connection.getHeaderField("X-Proof")))
+                throw new Unverified();
+            JSONObject reply=new JSONObject(new String(answer,StandardCharsets.UTF_8));
             acknowledge(batch,reply.optLong("ack",0),reply.optJSONArray("held"));
             boolean hasConflict;
             synchronized(queueLock){
@@ -303,11 +324,12 @@ public final class RangingService extends Service {
             });
         }catch(Exception e){
             final boolean conflict=e instanceof BatchConflict;
+            final boolean unverified=e instanceof Unverified;
             main.post(()->{
                 if(run!=generation)return;
                 if(++failures==3)detach();
                 if(conflict){show("GPS conflict - queued points retained");return;}
-                show("PC offline · retrying");
+                show(unverified?"PC not verified · restart BeaconDesk or pair again":"PC offline · retrying");
                 reading="— dBm";
             });
         }finally{
