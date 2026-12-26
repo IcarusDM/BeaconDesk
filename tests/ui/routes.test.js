@@ -263,6 +263,53 @@ const tests={
     await app.el('saveReadings').onclick()
     assert.deepEqual(app.downloads.at(-1).value.rows.map(r=>r.seq),[4,6,8])
   },
+  async 'a later late fix cannot stand in for a missing one and enable a short export'(){
+    const db=world()
+    db.trips.tripA.splice(2,1)
+    const app=await start(db)
+    await app.choose('routeList','tripA')
+    // Seq 4 lands behind the tail before the snapshot. Seq 10 lands after it, ahead of the tail read.
+    db.trips.tripA.splice(2,0,fix(4,3000))
+    db.trips.tripA.push(fix(11,35000))
+    const slow=app.hold(p=>p.library)
+    app.tick()
+    await flush()
+    assert(slow.taken)
+    db.trips.tripA.splice(db.trips.tripA.length-1,0,fix(10,34000))
+    slow.release()
+    await flush()
+    app.paint()
+    app.el('downloadGeo').onclick()
+    assert.deepEqual(app.downloads.map(d=>seqs(d.value)),[],'short trip exported as complete')
+    assert.equal(app.el('downloadGeo').disabled,true)
+    app.tick()
+    await flush()
+    app.el('downloadGeo').onclick()
+    assert.deepEqual(seqs(app.downloads.at(-1).value),[1,2,4,5,6,7,8,9,10,11])
+  },
+  async 'an appended tail stays unexportable until its count is confirmed for the same trip'(){
+    const db=world(), app=await start(db)
+    await app.choose('routeList','tripA')
+    db.trips.tripA.push(fix(10,34000))
+    let confirm
+    const page=app.hold(p=>{
+      if(p.trip!=='tripA'||p.after!==9)return false
+      confirm=app.hold(q=>q.library)
+      return true
+    })
+    app.tick()
+    await flush()
+    page.release()
+    await flush()
+    assert(confirm.taken,'appended tail was not confirmed')
+    app.el('downloadGeo').onclick()
+    assert.equal(app.downloads.length,0,'unconfirmed trip must not export')
+    await app.choose('routeList','tripB')
+    confirm.release()
+    await flush()
+    app.el('downloadGeo').onclick()
+    assert.deepEqual(app.downloads.map(d=>[d.name,seqs(d.value)]),[['tripB.geojson',[1,2,3]]])
+  },
   async 'both mirrored BLE paths are drawn and split at gaps'(){
     const db=world()
     db.sessions=[['dev-a',100,3,'run-one']]

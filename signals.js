@@ -79,17 +79,22 @@ function anchorView(p){
   el('anchorMotion').textContent='Pixel · '+motion
   el('anchorLock').textContent=pos.fixed?'Release Pixel':'Confirm stationary Pixel'
   el('anchorLock').disabled=!p.target||!p.connected||motion!=='Still'||!!p.remaining
-  el('bearingHint').textContent=pos.state+' · Geometry quality '+pos.quality+
-    (pos.pace!=null?' · Apparent change '+pos.pace+' ft/s':'')
+  el('bearingHint').textContent=pos.state+' · Geometry quality '+pos.quality
 }
 function pathLayer(pos,left,scale){
   if(!pos?.points.length)return ''
-  const points=pos.points
-  return [-1,1].map(side=>{
-    const coords=points.map(([,x,y])=>[left+x*scale,120+side*y*scale])
-    const output='<polyline stroke="#ffb96c" stroke-width="2" fill="none" opacity=".66" points="'+coords.map(p=>p.join(',')).join(' ')+'"/>'
-    return output
-  }).join('')
+  // Break at the same gaps as saved placement playback.
+  const runs=[]
+  pos.points.forEach((point,i)=>{
+    const elapsed=i?point[0]-pos.points[i-1][0]:0
+    if(!(elapsed>0&&elapsed<=6))runs.push([])
+    runs.at(-1).push(point)
+  })
+  return [-1,1].map(side=>runs.map(run=>{
+    const coords=run.map(([,x,y])=>[left+x*scale,120+side*y*scale])
+    if(coords.length===1)return '<circle fill="#ffb96c" opacity=".66" r="1.5" cx="'+coords[0][0]+'" cy="'+coords[0][1]+'"/>'
+    return '<polyline stroke="#ffb96c" stroke-width="2" fill="none" opacity=".66" points="'+coords.map(p=>p.join(',')).join(' ')+'"/>'
+  }).join('')).join('')
 }
 
 function radioSetup(){
