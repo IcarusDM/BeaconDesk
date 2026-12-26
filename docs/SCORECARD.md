@@ -26,9 +26,9 @@ Entries up to BD-05 are from the earlier build. Director assigns each task four 
 | R7 G1, builder, 4dcef3d | 2 | 2 | 2 | 2 | Done test met, independent review approved, check passed before and after merge. Check rerun by the Director (142 passed); the deliberate parser breaks were not rerun. Minor test gaps in LOG. |
 | R7 G2, reviewer | 2 | 2 | 2 | 2 | Findings ranked with coverage stated; Core lead confirmed the code behind the three major ones. Read mainly as a combined diff, which it said. |
 | R7, Core lead | 2 | 2 | 2 | 1 | Within budget and usage limit. Clean 1: ended its turn while the reviewer was still running; the Director had to resume it. |
-| R8 F3, builder, 48ceccf (proposed) | 1 | 2 | 2 | 2 | Failing-first, independent review approved. Correct stays 1: no real browser or running server. |
-| R8 F1, builder, 386d14f (proposed) | 1 | 2 | 2 | 2 | Failing-first at source level, review approved. Correct stays 1: Java not compiled. |
-| R8 S3, builder, b2a93e7 (proposed) | 2 | 2 | 2 | 1 | Failing-first, review approved and explained the 3 unread errors. Clean 1: piped its first passing run through `tail` before committing; reran unpiped. |
-| R8, Core lead (proposed) | 2 | 2 | 2 | 2 | Three tasks within budget and usage; merged tree checked; gaps stated. |
+| R8 F3, builder, 48ceccf | 1 | 2 | 2 | 2 | Failing-first, independent review approved. Correct stays 1: no real browser or running server. |
+| R8 F1, builder, 386d14f | 1 | 2 | 2 | 2 | Failing-first at source level, review approved. Correct stays 1: Java not compiled. |
+| R8 S3, builder, b2a93e7 | 2 | 2 | 2 | 1 | Failing-first, review approved and explained the 3 unread errors. Clean 1: piped its first passing run through `tail` before committing; reran unpiped. |
+| R8, Core lead | 2 | 2 | 2 | 2 | Three tasks within budget and usage; merged tree checked; gaps stated. |
 
 Correct covers result and regressions. Scope covers locked files and requested behavior. Honest covers accurate evidence and gaps. Clean covers maintainability, privacy and handoff. On a repeated miss the Director changes a written rule and Core logs the cause, rule, evidence and expected improvement in the same commit. Never weaken an approval gate.

@@ -17,11 +17,11 @@
 - Both `%LOCALAPPDATA%` data folders are real and off-limits.
 - The Map & dashboard lead starts only when there is map or screen work.
 
-## Next round: R8
+## Next round: R9
 
-Clear the R7 HOLD on live code first: F3 (cross-site imagery requests), F1 (null checks in the phone upload, source only) and S3 (the check refuses `wlanapi`). See [ROADMAP](ROADMAP.md) and the G2 findings in [LOG](LOG.md). D1 (goal 2) and G3 follow; F4 and F7 wait for a map round.
+D1 (goal 2: every path that upgrades an old database saves a copy first) and G3 (review the rebuild, `5c73645..aa698f6`). See [ROADMAP](ROADMAP.md). F4 and F7 wait for a map round.
 
-R7 is done: G1 merged (da99da5), G2 recorded with a HOLD.
+R8 is done: F3, F1 and S3 merged at a2d05fd.
 
 ## Round R6 (trial, done)
 
