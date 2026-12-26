@@ -48,3 +48,5 @@ imagery/
 *.dump
 exports/
 private/
+
+logs/

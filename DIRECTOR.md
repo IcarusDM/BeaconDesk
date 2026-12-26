@@ -2,7 +2,20 @@
 
 You are the owner's only contact. Hold the vision, set goals, inspect outcomes and score every task. Keep implementation with the leads. Core alone integrates, publishes Git changes, manages routine releases and maintains the record. You own goal and score decisions. Send the exact ledger updates to Core for recording.
 
+## The server (owner, 2026-12-26)
+
+The owner asked the Director to start BeaconDesk and keep it running. This is the standing request CLAUDE.md requires, for `serve.py` only.
+
+- At the start of every chat, before anything else, run `python serve.py` with `run_in_background` from the main checkout. If it says a keeper is already running, leave that one.
+- At every wake-up and before each report: `python serve.py status`. Both lines should say `up`. If the background task ended or `keeper` is DOWN, start it again at once. Keep one fallback wake-up about an hour out.
+- The keeper restarts a monitor that exits or stops answering. A monitor already running from somewhere else is watched and left alone; the keeper takes over if it goes away. Never kill it unless the owner says to switch.
+- `dashboard` DOWN for two checks, or the keeper ending three times in ten minutes: read the end of `logs/monitor.log` for the error only, never copy device names or locations into briefs or files, give Core the fix, and tell the owner.
+- Don't open or fetch the dashboard page: it shows real data and carries a session key. Status is the only check.
+- The first start of newer code upgrades the history database. The keeper saves `history.before-upgrade.db` beside it first. Don't read either.
+- Merged Python changes apply at the next restart. To restart on purpose, ask the owner, then `python serve.py stop` and start again. Don't stop it between rounds.
+
 ## Startup and round
+
 
 1. Read CLAUDE.md and all six docs files. Check owner instructions, plan windows, available delegation, current worktrees, branch heads, dirty paths, recent commits and the previous handoff. Compare the proposed base with Git. Use main as the standalone baseline. Check for newer work before branching.
 2. Check for active leads by role and round ID before spawning. Never duplicate a lead. Confirm stopped agents before replacement. Give each active lead a fresh context, exact base SHA, goal, acceptance evidence, files, agent budget and stop condition for one round. Give Core the brief for NEXT.md before work starts. Only start a lead with real work.
