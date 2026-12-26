@@ -82,6 +82,13 @@ def sample(request=False):
         dll.WlanCloseHandle(handle,None)
     return observations,scan
 
+def local_address(first_octet):
+    """True for a randomized or locally assigned address, None if unreadable."""
+    try:
+        return bool(int(first_octet,16)&2)
+    except ValueError:
+        return None
+
 def channel(f):
     if f==2484:return 14
     if f==5935:return 2
@@ -150,7 +157,8 @@ class RadioLog:
                 tick,wall,boot=entry[4:]
                 if not all(type(n) is int for n in (tick,wall,boot)) or not 0<wall<2**53:continue
                 self.record(self.phone,"Pixel Wi-Fi",ref,"",f,r,now-age,
-                            f"wifi/pixel/{boot}/{tick}",elapsedMicros=tick,phoneTimeMs=wall)
+                            f"wifi/pixel/{boot}/{tick}",elapsedMicros=tick,phoneTimeMs=wall,
+                            localAddress=local_address(addr[:2]))
             else:
                 # Older receivers report only whole seconds of age.
                 self.record(self.phone,"Pixel Wi-Fi",ref,"",f,r,int(now)-age)

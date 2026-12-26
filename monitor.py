@@ -229,7 +229,7 @@ async def nearby_radios():
             for mac,label,mhz,rssi,when,frame in rows:
                 address=mac.hex(":").lower().encode()
                 ref=hmac.new(cfg["salt"].encode(),address,hashlib.sha256).hexdigest()[:8]
-                radio_log.record(radio_log.pc,"PC Wi-Fi",ref,label,mhz,rssi,when)
+                radio_log.record(radio_log.pc,"PC Wi-Fi",ref,label,mhz,rssi,when,localAddress=bool(mac[0]&2))
                 if frame and radio_log.last-when<=20:
                     read_location(bytes([13])+frame,"PC Wi-Fi",mhz,when)
             nearby=len(radio_log.pc)
