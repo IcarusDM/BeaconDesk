@@ -4,6 +4,7 @@ import asyncio
 import logging
 import re
 import time
+import traceback
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from bleak import BleakScanner
@@ -27,6 +28,7 @@ class Collectors:
         self.store = store
         self.pixel = pixel
         self.addresses = {}
+        self.failures = {}  # collector -> tracebacks already logged since it last worked
         self.status = dict(Bluetooth="Starting", WiFi="Starting", Gateway="Starting")
 
     def advertisement(self, device, ad):
@@ -73,6 +75,7 @@ class Collectors:
                 watcher = getattr(getattr(scanner, "_backend", None), "watcher", None)
                 if watcher is not None and getattr(watcher.status, "name", "") in {"ABORTED", "STOPPED"}:
                     raise RuntimeError("Bluetooth watcher stopped")
+                self.recovered("Bluetooth")
 
     async def wifi(self):
         scans = 0
@@ -98,6 +101,7 @@ class Collectors:
                 )
             if code is not None or scans == 1:
                 self.status["WiFi"] = f"Cached · {code}" if code else "Scanning"
+            self.recovered("WiFi")
             await asyncio.sleep(2)
 
     async def network(self):
@@ -141,7 +145,11 @@ class Collectors:
                         link=row.get("band", "Wired"),
                     )
                 self.status["Gateway"] = "Connected" if directory else "Associations only"
+                self.recovered("Gateway")
                 await asyncio.sleep(15)
+
+    def recovered(self, name):
+        self.failures.pop(name, None)
 
     async def supervise(self, name, worker):
         while True:
@@ -149,7 +157,12 @@ class Collectors:
                 await worker()
             except Exception as error:
                 self.status[name] = "Retrying · " + type(error).__name__
-                logging.exception("%s collection failed", name)
+                # monitor.log only rotates at start, so an identical failure is logged once.
+                trace = "".join(traceback.format_exception(error))
+                logged = self.failures.setdefault(name, set())
+                if trace not in logged:
+                    logged.add(trace)
+                    logging.exception("%s collection failed", name)
                 await asyncio.sleep(25)
 
 

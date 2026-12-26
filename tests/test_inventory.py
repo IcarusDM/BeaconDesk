@@ -1,9 +1,13 @@
 import sqlite3
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import inventory
+import library
 from inventory import Inventory
 
 
@@ -130,3 +134,84 @@ class InventoryTests(unittest.TestCase):
         row = self.store.inventory()[0]["members"][0]["sources"][0]
         self.assertEqual("WPA3", row["details"]["security"])
         self.assertEqual(1, row["count"])
+
+
+class StorageRateTests(unittest.TestCase):
+    """PC Bluetooth history rows are limited per device; current state is not."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.store = Inventory(sqlite3.connect(":memory:", isolation_level=None), Path(tmp.name))
+        self.addCleanup(self.store.db.close)
+        self.wall, self.tick = 1_700_000_000.0, 500.0
+        clock = types.SimpleNamespace(time=lambda: self.wall, monotonic=lambda: self.tick)
+        patcher = patch.object(inventory, "time", clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def hear(self, seconds, signal, address="00005e00530a", source="PC BLE", **fields):
+        self.wall += seconds
+        self.tick += seconds
+        return self.store.observe("BLE", address, source, signal, **fields)
+
+    def stored(self, key, source="PC BLE"):
+        rows = self.store.history(key, source, 2**63 - 1)
+        return [row["signal"] for row in reversed(rows)]
+
+    def counts(self, key):
+        (samples,) = self.store.db.execute(
+            "SELECT samples FROM device_counts WHERE device=?", (key,)).fetchone()
+        (member,) = [m for g in self.store.inventory() for m in g["members"] if m["id"] == key]
+        return samples, member["sources"][0]["count"]
+
+    def test_one_stored_reading_per_device_every_two_seconds(self):
+        a = self.hear(0, -50)
+        b = self.hear(0.5, -80, address="00005e00530b")
+        self.hear(0.5, -51)
+        self.hear(0.75, -52)
+        self.hear(0.25, -53)  # two seconds after the first stored one
+        self.hear(0.25, -81, address="00005e00530b")
+        self.hear(0.25, -82, address="00005e00530b")  # two seconds for the other device
+        self.hear(1, -54)
+        self.assertEqual(self.stored(a), [-50, -53])
+        self.assertEqual(self.stored(b), [-80, -82])
+        self.assertEqual(self.counts(a), (2, 2))
+        self.assertEqual(self.counts(b), (2, 2))
+
+    def test_current_state_follows_every_advertisement(self):
+        key = self.hear(0, -50, details={"tx": 1})
+        self.hear(1, -60, details={"tx": 2}, name="Made-up lamp", kind="Light",
+                  reason="Name match", evidence=["Made-up Maker"])
+        (group,) = self.store.inventory()
+        (member,) = group["members"]
+        (source,) = member["sources"]
+        self.assertEqual((member["last"], source["last"], source["signal"], source["count"]),
+                         (self.wall, self.wall, -60, 1))
+        self.assertEqual((member["name"], member["kind"], member["evidence"], source["details"]["tx"]),
+                         ("Made-up lamp", "Light", ["Made-up Maker"], 2))
+        self.assertEqual(self.stored(key), [-50])
+
+    def test_a_wall_clock_change_does_not_stall_storage(self):
+        key = self.hear(0, -50)
+        self.wall -= 3600
+        self.hear(2, -51)
+        self.assertEqual(sorted(self.stored(key)), [-51, -50])
+
+    def test_a_failed_write_does_not_count_as_stored(self):
+        failure = sqlite3.OperationalError("made up disk error")
+        with patch.object(library.Library, "record", side_effect=failure):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.hear(0, -50)
+        key = self.hear(0.1, -51)
+        self.assertEqual(self.stored(key), [-51])
+
+    def test_other_sources_are_not_limited(self):
+        key = self.hear(0, -50)
+        self.hear(0, -60, source="Pixel BLE", sample_id="nearby/1")
+        self.hear(0.1, -61, source="Pixel BLE", sample_id="nearby/2")
+        self.assertEqual(self.stored(key, "Pixel BLE"), [-60, -61])
+        for source in ("PC Wi-Fi", "Gateway"):
+            for signal in (-40, -41):
+                self.hear(0.1, signal, source=source)
+            self.assertEqual(self.stored(key, source), [-40, -41])
