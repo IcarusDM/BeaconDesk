@@ -33,9 +33,9 @@ Entries up to BD-05 are from the earlier build. Director assigns each task four 
 | R9 D1, builder, 8ea28e4 | 1 | 2 | 2 | 2 | Failing-first, re-review approved. Correct 1: the first commit could overwrite the good copy (caught in review); never run on a real database or keeper. |
 | R9 G3, reviewer | 2 | 2 | 2 | 2 | Findings ranked with coverage and partial reading stated; Core confirmed finding 1 against 5c73645. |
 | R9, Core lead | 2 | 2 | 2 | 1 | Both tasks within budget and usage; merged tree checked; gaps stated. Clean 1: ran `serve.py --help`, though only the Director runs `serve.py`; it prints the help text and changes nothing. |
-| R10 W1, builder, a9fb0c9 (proposed) | 1 | 2 | 2 | 2 | Failing-first, independent review approved. Correct 1: never run against real radios. |
-| R10 F9, builder, a3548c7 (proposed) | 1 | 2 | 2 | 2 | Failing-first, review approved. Correct 1: a late repeat can still be stored twice; no real phone or router. |
-| R10, reviewer (proposed) | 2 | 2 | 2 | 2 | Approved with 174 tests, measured the new query on made-up rows, broke copies to find two test gaps. |
-| R10, Core lead (proposed) | 2 | 2 | 2 | 2 | One builder and one reviewer; full diff read; merged tree checked; gaps stated. |
+| R10 W1, builder, a9fb0c9 | 1 | 2 | 2 | 2 | Failing-first, independent review approved. Correct 1: never run against real radios. |
+| R10 F9, builder, a3548c7 | 1 | 2 | 2 | 2 | Failing-first, review approved. Correct 1: a late repeat can still be stored twice; no real phone or router. |
+| R10, reviewer | 2 | 2 | 2 | 2 | Approved with 174 tests, measured the new query on made-up rows, broke copies to find two test gaps. |
+| R10, Core lead | 2 | 2 | 2 | 2 | One builder and one reviewer; full diff read; merged tree checked; gaps stated. |
 
 Correct covers result and regressions. Scope covers locked files and requested behavior. Honest covers accurate evidence and gaps. Clean covers maintainability, privacy and handoff. On a repeated miss the Director changes a written rule and Core logs the cause, rule, evidence and expected improvement in the same commit. Never weaken an approval gate.
