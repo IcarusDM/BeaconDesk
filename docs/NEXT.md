@@ -14,8 +14,7 @@
 - Weekly release, Sunday 18:00.
 - `radar-mapping` stays unmerged, for reference.
 - Both `%LOCALAPPDATA%` data folders are real and off-limits.
-- No second lead: the owner, the Director, the Core lead and its agents.
-- Agents do not use `--restore-link` or touch the phone.
+- The Map & dashboard lead starts only when there is map or screen work.
 
 ## Round R6 (trial)
 

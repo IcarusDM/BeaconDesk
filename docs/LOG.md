@@ -4,7 +4,6 @@
 
 - Role files rewritten from the `radar-mapping` set for the current ports, files and data folder. The owner approved the chain and its nine recommendations in chat.
 - Rule change: `check.py` blocks Python file access outside its scratch folder and Python install, and runs Node with read access to the scratch folder only. Why: hiding the environment did not stop opening a real file by path. Expected: a careless test cannot read real data or keys. `tests/test_check.py` failed first (the outside path was reachable). It guards against accidents, not hostile code.
-- Rule change: no Map & dashboard lead, and the Director starts the server without `--restore-link`. Why: the owner asked in chat. Expected: a smaller chain that never touches the phone.
 - Entries below up to BD-05 describe the earlier build.
 
 

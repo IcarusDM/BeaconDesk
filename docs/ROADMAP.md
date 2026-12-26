@@ -36,4 +36,4 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | D2 | proposed | Prove export and restore on real data. | Director | owner |
 | S1 | proposed | Drop the legacy `X-Receiver` raw-key header once no phone app at 1.6 or older is installed. | Core | owner confirms the phone |
 | S2 | proposed | Rotate `monitor.log` while running, not only at monitor start. | Core | nothing |
-| M1 | proposed | Offline UI tests in `tests/ui/`; today the dashboard scripts are only syntax-checked. | Core | nothing |
+| M1 | proposed | Offline UI tests in `tests/ui/`; today the dashboard scripts are only syntax-checked. | Map | nothing |

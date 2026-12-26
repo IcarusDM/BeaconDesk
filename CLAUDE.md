@@ -4,12 +4,13 @@ BeaconDesk records what radios this PC and the owner's Pixel hear (Bluetooth, Wi
 
 ## Who reads what
 
-`Owner -> Director -> Core lead -> builders, reviewers, triage`. Orders go down one level and reports come up one level. Only the Director talks to the owner.
+`Owner -> Director -> Core lead and Map & dashboard lead -> builders, reviewers, triage`. Orders go down one level and reports come up one level. Only the Director talks to the owner.
 
 | You are | Read |
 | --- | --- |
 | The chat the owner opened | [DIRECTOR.md](DIRECTOR.md) |
 | Core lead | [ORCHESTRATOR.md](ORCHESTRATOR.md) |
+| Map & dashboard lead | [MAP_DASHBOARD_LEAD.md](MAP_DASHBOARD_LEAD.md) |
 | Builder, reviewer or triage | [AGENTS.md](AGENTS.md) |
 
 Product facts are in [docs/VISION.md](docs/VISION.md) and [docs/README.md](docs/README.md). Current goals are in [docs/NEXT.md](docs/NEXT.md).

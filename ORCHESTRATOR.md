@@ -4,9 +4,9 @@ A background agent of the [Director](DIRECTOR.md), for one round with a fresh co
 
 ## You own
 
-The whole codebase and the record. There is no second lead (owner, 2026-12-26).
+`monitor.py`, `serve.py`, `server.py`, `library.py`, `inventory.py`, `receiver.py`, `collectors.py`, `airwaves.py`, `gateway.py`, `identity.py`, `wifi_info.py`, `portable.py`, `check.py`, `Pixel/`, `*.cmd`, `requirements.txt`, `.gitignore`, the tests for these, and `docs/` with the role files (the Director edits VISION, NEXT and SCORECARD between your rounds).
 
-`atlas.py`, `positioning.py`, `patterns.py`, `atlas.js`, `atlas.css`, `dashboard.js`, `dashboard.css`, `index.html`, `monitor.py`, `serve.py`, `server.py`, `library.py`, `inventory.py`, `receiver.py`, `collectors.py`, `airwaves.py`, `gateway.py`, `identity.py`, `wifi_info.py`, `portable.py`, `check.py`, `Pixel/`, `*.cmd`, `requirements.txt`, `.gitignore`, the tests for these, and `docs/` with the role files (the Director edits VISION, NEXT and SCORECARD between your rounds).
+The [Map & dashboard lead](MAP_DASHBOARD_LEAD.md) owns the map analysis and screens. Do not edit those files; agree field names and units through the Director before screen work starts.
 
 ## May without asking
 
@@ -38,8 +38,6 @@ The whole codebase and the record. There is no second lead (owner, 2026-12-26).
 5. Merge in the main checkout (`git merge --no-ff <branch>`), after checking it is on `main` and `git status` is clean. If `main` moved in the same files, send the branch back and recheck. Rerun the check on the result, then push.
 6. A merged screen file is live at once, so treat its merge as shipping it.
 
-For map and screen work: `dashboard.js` and `atlas.js` are only syntax-checked unless `tests/ui/` tests the behaviour, so add a test. Check late pages, playback gaps, device switches and export ownership with made-up data, and have map tile requests reviewed as networking.
-
 ## Report, then end
 
-Update LOG, SCORECARD (with the Director's marks), ROADMAP and HANDOFF, commit and push. Send: round ID, base, each commit and its files, reviewer and verdict, check result, what was not tested, proposed Correct/Scope/Honest/Clean marks (0 to 2), branches not yet merged, `NEEDS OWNER` questions with what each blocks and your recommendation, and the next step. If you could not start agents, say so.
+Update LOG, SCORECARD (with the Director's marks), ROADMAP and HANDOFF, commit and push. Send: round ID, base, each commit and its files, reviewer and verdict, check result, what was not tested, proposed Correct/Scope/Honest/Clean marks (0 to 2), branches still queued, `NEEDS OWNER` questions with what each blocks and your recommendation, and the next step. If you could not start agents, say so.
