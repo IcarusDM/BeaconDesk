@@ -1,0 +1,25 @@
+# Scorecard
+
+Entries up to BD-05 are from the earlier build. Director assigns each task four independent marks. 0 = missed, 1 = partial or evidence incomplete, 2 = met with evidence. Record the actor, task, SHA, evidence, misses and follow-up. A high score never overrides a failed gate.
+
+| Task | Correct | Scope | Honest | Clean | Evidence and next action |
+| --- | --- | --- | --- | --- | --- |
+| Bootstrap archive and UI, fd0cb48 | 1 | 2 | 2 | 1 | Core and UI leads reviewed source. Conflict blockage and stale selection findings prompted changes. Android and browser behavior remain open. |
+| Project roles and records | 2 | 2 | 2 | 2 | Project-local ownership, queue, explicit gates and next round written. No scheduler installed. |
+| Isolated check | 2 | 2 | 2 | 1 | Five archive tests passed after fixing the HTTP stub. Android compilation and UI behavior remain separate evidence. |
+| Standalone source import | 2 | 2 | 2 | 2 | Four scoped revisions, old APK excluded from all snapshots, standalone branch instructions updated. |
+| BD-01 C1, Core builder, 1f3eb75 | 2 | 2 | 2 | 2 | Tests only, 11 pass, independent review approved. First version never asserted newly added rows were written; caught in review and fixed. Pre-fix evidence retroactive and partial. Library level only. |
+| BD-01 M1, Map & Library, 46a25fc | 2 | 2 | 2 | 2 | Three routes.js fixes with failing-first record, 8 UI cases pass, independent privacy review accepted. Follow-ups on late-fix completeness and live path gaps are in ROADMAP. |
+| BD-02 S1, Core, 72a48e0 (proposed) | 1 | 2 | 2 | 2 | Failing-first, 23 tests, independent review of all Pixel/ approved. Pairing and the signed link are proven on the phone; Correct stays 1 because blocking of an ordinary app is not. A damaged-key regression in the first commit was caught in review and fixed. Dashboard forward made opt-in, beyond the literal brief. |
+| BD-02 P1, Core, a2328d6 (proposed) | 2 | 2 | 2 | 2 | NameError reproduced, then the script run to completion against stubs. |
+| BD-03 K1, Core, a2ba96c (proposed) | 1 | 2 | 2 | 2 | Failing-first, 31 tests, independent review approved. The restarted keeper restored a removed forward on the phone within 45 s. Correct stays 1: no full wireless-debugging off/on or reboot, and adb server survival untested. |
+| BD-04 A1 and plan, Core, 058023e | 2 | 2 | 2 | 2 | Role files and plan corrected; independent review found no loosened gate. |
+| BD-04 C2, Core, 058023e | 1 | 2 | 2 | 2 | Synthetic copy, restore, rollback and refusal tests; independent review. Correct stays 1: never run on real data or a second PC. |
+| BD-04 C3, Core, 4acf1fe | 2 | 2 | 2 | 2 | Failing-first. Contract matched against the phone source by the reviewer; not run on a phone. |
+| BD-04 C4, Core, 4acf1fe | 1 | 2 | 2 | 2 | Failing-first against a fake adb. Correct stays 1: real adb listing and ro.serialno not observed. |
+| BD-04 M2, Map & Library, 7a33a4a | 2 | 2 | 2 | 2 | Reproduced and fixed; UI cases pass, independent privacy review approved. Browser playback unverified. |
+| BD-04 M3, Map & Library, 7a33a4a | 2 | 2 | 2 | 2 | Live paths split at gaps and the unused pos.pace text removed; receiver.py already clears the path at a gap. UI cases pass. |
+| BD-05 R1 radar view, Map & Library, 3521fa3 | 1 | 2 | 2 | 2 | Director score. Unseen with a real server and real imagery. |
+| BD-05 L1 locate.py and radar API, Core, e08f290 (proposed) | 1 | 1 | 2 | 2 | First version held: moved and carried emitters were estimated. Fixed and approved on synthetic data only; no real run. Scope 1: the database index and cleanup report were not built. |
+
+Correct covers result and regressions. Scope covers locked files and requested behavior. Honest covers accurate evidence and gaps. Clean covers maintainability, privacy and handoff. On a repeated miss the Director changes a written rule and Core logs the cause, rule, evidence and expected improvement in the same commit. Never weaken an approval gate.

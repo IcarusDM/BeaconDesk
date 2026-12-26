@@ -22,3 +22,18 @@ The Pixel 1.8.1 build adds background BLE discovery and access point capabilitie
 ## Aerial map and survey analysis
 
 Delivered GPS matching, imagery, position uncertainty, coarse receiver sightings, typical areas, shared movement groups and recurring places. Independent positioning and movement modules have synthetic tests. Dashboard checks exercise both the inventory and map. Live checks verified the GPS queue, weak fix handling and imagery. The next field test requires an outdoor multi-angle survey with known transmitter positions to measure actual field error.
+
+## Agent queue
+
+Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review, queued, integrated.
+
+| ID | State | What | Owner | Needs |
+| --- | --- | --- | --- | --- |
+| T1 | ready | Tests for the router client table (trial). | Core | nothing |
+| G1 | proposed | Run tests for `collectors.py`, `airwaves.py`, `identity.py` and the rest of `gateway.py`. | Core | nothing |
+| G2 | proposed | Independent review of `aa698f6..3a0ddb4`. | Core | nothing |
+| D1 | proposed | Every path that upgrades an old database saves a copy first. Today only the keeper (`serve.py`) does. | Core | nothing |
+| D2 | proposed | Prove export and restore on real data. | Director | owner |
+| S1 | proposed | Drop the legacy `X-Receiver` raw-key header once no phone app at 1.6 or older is installed. | Core | owner confirms the phone |
+| S2 | proposed | Rotate `monitor.log` while running, not only at monitor start. | Core | nothing |
+| M1 | proposed | Offline UI tests in `tests/ui/`; today the dashboard scripts are only syntax-checked. | Map | nothing |
