@@ -23,3 +23,16 @@ Rule change: the Director starts `serve.py` and keeps it running. Why: the owner
 - Independent read-only review of 26cb0fb..54ac0f8, serve.py and check.py: no hold findings. Security, data-loss and privacy items were sent to the Director, who held the merge, then lifted the hold because this round introduces and worsens none of them. All findings are in ROADMAP. Older source listed there was never reviewed.
 - Combined tree 3defdc8: 11 archive tests and 8 UI cases passed. Merged to main and pushed under the owner's 2026-12-26 authority. No deploy, app launch, device access or real data. The Director reported that the running monitor predates this checkout, so the merge has no live effect.
 - Scores: C1 2/2/2/2, M1 2/2/2/2. No repeated miss, no rule change.
+
+## Server switch, 2026-12-26
+
+The outside old monitor stopped on its own about 03:00 and the keeper started this repository's monitor. The owner approved the switch. No database upgrade ran. A hash-checked copy without key files is in backups/pre-switch-2026-12-26/.
+
+## BD-02
+
+- Base e82803d. a2328d6: PairActivity (android.permission.DUMP) is the only writer of the link key; ReceiverActivity takes nothing from its caller, which also removes the unused restoreReceiver start path; phone and PC prove the key by HMAC and the phone sends and deletes nothing without that proof; connect.py imports re and forwards the dashboard only on request; app 1.7 (8). The stored key is unchanged.
+- Initial failures in check.py: NameError on `re` (2 cases), no hello route, unsigned-only receiver, key written by the launcher activity, X-Receiver in the app, missing PairActivity.
+- check.py now also copies receiver.py, monitor.py (read as text) and Pixel sources. Same environment and audit hook.
+- Independent review approved a2328d6 with no hold findings. Its item on an empty pixel.key accepting unsigned uploads was introduced here; fixed failing-first in 72a48e0 and re-reviewed.
+- 1.4 has no on-phone database, so this upgrade has no queued points to lose. 1.5 and 1.6 layouts upgrade in place.
+- No device, adb, signing, install or launch.

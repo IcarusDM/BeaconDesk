@@ -5,25 +5,34 @@ Core maintains this queue. Decisions follow the owner's priority of preserving d
 1. **Integrated (BD-01, C1), live evidence open** Archive upgrades and GPS outbox. Synthetic tests now cover upgrade plus two reopens, row retention, conflict retention and unrelated trips at the Library level. Require a red-first regression for each subsequent fix.
 2. **Integrated (BD-01, M1), live evidence open** Device sessions, history cursor, saved receiver placements and export boundaries. Three delayed-selection fixes. Browser playback is unverified.
 3. **Ready** Offline geometry and timeline fixtures for missing pages, clock shifts, crossings, overlapping endpoints, uncertainty gates and saved imagery at different scales.
-4. **Blocked** Android update and real archive upgrade evidence. Needs a separately authorized local session and the release blockers below. Keep signing material private. Continue synthetic work independently.
+4. **Ready, waiting on the owner's yes** Android update to 1.7 (steps in HANDOFF.md). Real archive upgrade evidence stays open and needs a separately authorized local session. Keep signing material private. Continue synthetic work independently.
 5. **Deferred** Deeper analysis until the owner accepts recording quality.
 
 ## Release blockers for any phone or PC update
 
-- ReceiverActivity is exported and accepts a new sessionKey from any caller, and the phone does not authenticate the PC. A hostile app on the phone could read queued GPS and acknowledge it, which deletes it. Since 65e609e. Found by reading, attack not run.
-- Upgrade the PC before the phone. A new APK against the old monitor gets 400 for 9-field points (they stay queued) and 7-field Wi-Fi rows are silently dropped.
+- Closed in source by BD-02, not proven on a device: any app could set the link key, and the phone did not authenticate the PC.
+- Upgrade the PC before the phone. App 1.7 sends nothing to a monitor started before BD-02.
 - Old-monitor rollback after upgrade: old code cannot insert into an upgraded database, so BLE estimates fail (reproduced synthetically). This includes starting the old CAP-3D monitor.
 - Held conflicts and old phone builds: a sender without holdConflicts gets 409 on a conflict, loses the whole heartbeat and stalls its queue, unrelated trips included. The installed phone build has not been checked.
 
 ## Open for the release gate: never independently reviewed
 
-65e609e and 26cb0fb as whole diffs; gateway.py, identity.py, presence.py, dashboard.js, RemoteId*.java and most of ReceiverActivity.java beyond searches or partial reads.
+65e609e and 26cb0fb as whole diffs; gateway.py, identity.py, presence.py and dashboard.js. All of Pixel/ was reviewed at a2328d6 in BD-02.
+
+## Phone link: unproven and follow-ups (BD-02)
+
+- Not run on a device: that adb's shell can start PairActivity and ordinary apps cannot (rests on the DUMP declaration in android-35 android.jar, protection signature|privileged|development, and AOSP's Shell manifest requesting it), that the new app syncs, and that the upgrade keeps the key. Source tests cannot show these. An app the owner grants DUMP with `adb shell pm grant` could pair.
+- Optional, owner's decision: rotate the pairing key. Apps up to 1.6 sent it to whatever held phone port 18770. No sign it was captured. Rotation means stopping the monitor, deleting pixel.key unread, starting and pairing again.
+- A forwarded dashboard port (18769) lets any app on the phone fetch the page and its API key. Now off unless `--phone-dashboard`. The dashboard itself still has no phone authentication.
+- Remove the PC's legacy raw-key header once no app before 1.7 is installed.
+- Hello and upload use separate connections. An app grabbing the port in between would receive one batch, but cannot acknowledge it.
+- Re-pairing while the service runs keeps the old key until Stop and Start.
+- A corrupt outbox.db is deleted by Android's default handler, losing queued points (since 1.5).
+- `am start` can fail with exit 0, so connect.py may report a pairing that did not happen.
+- Route recording does not resume if Android restarts the service.
+- Build.ps1 never clears its class folder.
 
 ## Backlog
-
-High priority:
-
-- Pixel/connect.py uses `re` without `import re` (since 65e609e), so pairing through this script fails before install.
 
 Follow-ups:
 
@@ -38,6 +47,6 @@ Follow-ups:
 - History queries group and offset over all of a device's rows on the event loop every 3 seconds.
 - signals.js reads pos.pace, which is no longer sent.
 - monitor.log rotates only when the monitor starts.
-- check.py tests only library.py and the dashboard tests. receiver.py, airwaves.py and monitor.py are only compiled. Java is untouched.
+- check.py runs library.py, parts of receiver.py and connect.py, and dashboard tests. airwaves.py and monitor.py are only compiled. Java and the manifest are read as text, never compiled.
 
 No BeaconDesk release pipeline or project-specific CI was found. Root CAP-3D viewer and geography pipeline work are outside this queue.
