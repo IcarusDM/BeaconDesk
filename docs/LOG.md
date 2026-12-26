@@ -42,3 +42,11 @@ The outside old monitor stopped on its own about 03:00 and the keeper started th
 - Done by the Director with the owner's approval in chat. Monitor restarted on e4a1342. App 1.7 (8) built, signed with the existing key and installed over 1.4 with connect.py. Dashboard forward 18769 removed. Pairing key rotated (old pixel.key deleted unread) and the phone paired again through PairActivity.
 - About 09:22 the phone showed "PC offline": it was not connected to wireless debugging. After the owner turned it on, the 18770 reverse forward was missing. Restoring it by hand gave "PC connected · Ready".
 - This proves pairing through PairActivity from adb shell and the signed exchange on the real phone. Blocking of an ordinary app is still unproven, so the S1 Correct mark stays 1.
+
+## BD-03
+
+- Base 87a8d68. a2ba96c: a keeper thread runs every 30 s `adb devices`, then `pm path` for the receiver on each authorized device, then `reverse --no-rebind` of 18770 only. adb breaks away from the kill-on-close job so its server survives the keeper; output goes to a file so a server cannot hold a pipe open. Errors are never logged.
+- No `adb connect`: whether the adb server reconnects the paired phone itself could not be checked without running adb, and picking a paired mDNS service would need guesswork about identity.
+- Initial check.py: 7 errors (the new functions did not exist) and 1 failure (job flags lacked breakaway). Final: 31 Python tests and 8 UI cases passed.
+- Independent read-only review of 87a8d68..a2ba96c approved; non-blocking notes are in ROADMAP.
+- No adb, device, keeper restart, keys, logs or data.

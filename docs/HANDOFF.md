@@ -8,8 +8,10 @@ Server: an outside old monitor was running when the keeper first started. It sto
 
 Phone update, 2026-12-26, done by the Director with the owner's approval: the monitor was restarted on e4a1342; app 1.7 (8) was built, signed with the existing key and installed over 1.4 with connect.py; the dashboard forward (18769) was removed; the pairing key was rotated (old pixel.key deleted unread, new one made by the monitor) and the phone paired again. After wireless debugging was turned back on and the 18770 forward restored by hand, the phone showed "PC connected · Ready".
 
-First next action: the phone link does not come back by itself. See the two new follow-ups in ROADMAP.md. If the phone shows "PC offline", check that wireless debugging is on and that `adb reverse tcp:18770 tcp:18770` is in place; phone access needs the owner's yes.
+BD-03 (a2ba96c on base 87a8d68): the keeper now restores the 18770 forward by itself. No locks or pending reviews; worktree ../bd-work/R3-K1 holds nothing outstanding.
+
+First next action: restart the keeper so it runs this code, then verify on the phone that turning wireless debugging off and on brings back "PC connected". If it does not, check whether adb reconnected the phone at all; phone access needs the owner's yes.
 
 Still unproven: that an ordinary app is blocked from PairActivity.
 
-Evidence: `python -I -S -B check.py` passed (23 Python tests, 8 UI cases). Java compiled and the manifest linked in scratch only; a JVM client and the real aiohttp receiver completed the signed exchange on a random loopback port with a made-up key.
+Evidence: `python -I -S -B check.py` passed (31 Python tests, 8 UI cases). Java compiled and the manifest linked in scratch only; a JVM client and the real aiohttp receiver completed the signed exchange on a random loopback port with a made-up key.

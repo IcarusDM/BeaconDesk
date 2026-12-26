@@ -1,3 +1,13 @@
+# Round BD-03 (integrated)
+
+Base 87a8d68. Sole Core lease. Usage at planning 5% of 5-hour, 42% weekly. Owner, 2026-12-26: the PC should restore the phone's connection whenever the phone reappears on wireless debugging.
+
+| ID | Lead | State | Paths | Result |
+| --- | --- | --- | --- | --- |
+| K1 | Core | integrated | serve.py, check.py, tests/test_serve.py | a2ba96c. The keeper restores the 18770 forward; separate read-only review approved. Keeper restart and device check are pending with the Director. |
+
+No active file locks. Core wrote it in ../bd-work/R3-K1 (no builder).
+
 # Round BD-02 (integrated)
 
 Base e82803d. Sole Core lease. Usage at planning 50% of 5-hour, 41% weekly. Owner, 2026-12-26: "fix the phone security problem, then update the phone app". Director scope: only the PC's adb pairing path may set the key or redirect the link; fix `import re` in connect.py; independent review of all of Pixel/ before the owner installs over app 1.4. HOLD only for data loss or a security hole this update introduces or was meant to close. Core may merge and push. The Director builds and installs.
@@ -7,7 +17,7 @@ Base e82803d. Sole Core lease. Usage at planning 50% of 5-hour, 41% weekly. Owne
 | S1 | Core | integrated | Pixel/, receiver.py, monitor.py, check.py, tests/test_pixel.py | a2328d6, 72a48e0. Pairing limited to adb; PC proves the key before the phone sends; app 1.7 (8). |
 | P1 | Core | integrated | Pixel/connect.py | In a2328d6. |
 
-Core wrote both itself in ../bd-work/R2-P1 (no builder), with a separate read-only reviewer. No active file locks. The install is pending with the Director; steps are in HANDOFF.md.
+Core wrote both itself in ../bd-work/R2-P1 (no builder), with a separate read-only reviewer. The Director installed app 1.7 on 2026-12-26; pairing and the signed link are proven on the phone, app-blocking is not.
 
 ## Proposed for a later round
 

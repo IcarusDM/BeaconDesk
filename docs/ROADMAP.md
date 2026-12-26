@@ -23,7 +23,8 @@ Core maintains this queue. Decisions follow the owner's priority of preserving d
 
 - Proven on the phone 2026-12-26: adb's shell pairs through PairActivity, and 1.7 completes the signed exchange with the new key. Not proven: that ordinary apps cannot start PairActivity (rests on the DUMP declaration in android-35 android.jar, protection signature|privileged|development, and AOSP's Shell manifest requesting it). Source tests cannot show this. An app the owner grants DUMP with `adb shell pm grant` could pair.
 - Done 2026-12-26: pairing key rotated, since apps up to 1.6 sent it to whatever held phone port 18770.
-- The adb reverse forward is not restored after the phone reconnects, so the app stays offline until someone runs it. Candidate: the keeper restores 18770 only, for an already authorized Pixel.
+- BD-03: the keeper restores the 18770 forward on authorized devices that have the receiver. Unproven live: the restore itself, adb reconnecting a paired phone by itself (no `adb connect` or mDNS step was added), and the adb server surviving a keeper stop or kill. An outer job around the keeper could still end that server.
+- BD-03 review notes, not fixed: Windows may resolve `adb` from the checkout root first (as connect.py does); an adb call in flight when the keeper dies has nobody enforcing its timeout; a keeper that cannot join its own job inside a job forbidding breakaway would silently never restore the link.
 - connect.py can list the same Pixel twice and prompt. adb shell swallows piped input, so the answer cannot be piped.
 - A forwarded dashboard port (18769) lets any app on the phone fetch the page and its API key. Now off unless `--phone-dashboard`. The dashboard itself still has no phone authentication.
 - Remove the PC's legacy raw-key header once no app before 1.7 is installed.
