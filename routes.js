@@ -211,6 +211,13 @@ function routeLibrary(){
     cursor.max=points.length-1
     cursor.value=follow?cursor.max:Math.max(0,points.findIndex(p=>p[0]===current))
     draw()
+    if(!complete||rebuild||!tail)return
+    // A fix newer than this count can stand in for a missing late one. Count again after the pages.
+    complete=false
+    const latest=(await request({library:true})).routes.find(r=>r[0]===trip)
+    if(revision!==tripRevision||trip!==list.value)return
+    complete=latest?.[4]===points.length
+    draw()
   }
   async function refresh(){
     if(!active)return
