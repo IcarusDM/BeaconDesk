@@ -37,7 +37,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
     pixel.radios = PixelRadio(store)
     sources = Collectors(store, pixel)
     anchor_file = root / "anchor.json"
-    pixel.home = atlas.read_anchor(anchor_file)
+    pixel.home = server.anchor_or_none(atlas.read_anchor, anchor_file)
     app = web.Application(client_max_size=4096)
 
     @web.middleware
@@ -133,7 +133,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
                 anchor_file.unlink(missing_ok=True)
                 pixel.home = found.get("spot")
             else:
-                spot = atlas.clicked_anchor(payload)
+                spot = server.anchor_or_none(atlas.clicked_anchor, payload)
                 if not spot:
                     raise ValueError
                 anchor_file.write_text(json.dumps(spot), encoding="utf-8")
@@ -145,7 +145,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
         return web.json_response({"saved": True})
 
     def measured(payload):
-        spot = atlas.measured_anchor(payload)
+        spot = server.anchor_or_none(atlas.measured_anchor, payload)
         if spot:
             anchor_file.write_text(json.dumps(spot), encoding="utf-8")
             pixel.home = spot
@@ -193,7 +193,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
             if spot:
                 found["spot"] = server.settle(found.get("spot"), spot)
                 # A point placed by hand always wins over Windows.
-                if not atlas.read_anchor(anchor_file):
+                if not server.anchor_or_none(atlas.read_anchor, anchor_file):
                     pixel.home = found["spot"]
                     async with map_lock:
                         map_cache.clear()
