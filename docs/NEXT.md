@@ -4,6 +4,10 @@ Owner, 2026-12-26: "now lets start working on server and build plans and you get
 
 The prioritised plan is the build plan in [ROADMAP](ROADMAP.md). Earlier rounds are in [LOG](LOG.md).
 
+## Round BD-05
+
+Done on branch radar-mapping (base 5c73645), approved, not merged to main by the owner's word: "keep main as version before adding the map stuff". Next: see [HANDOFF](HANDOFF.md) and "Radar and mapping" in [ROADMAP](ROADMAP.md). No file locks.
+
 ## Round BD-04
 
 Base a42d840. Sole Core lease. Usage at planning: 5-hour 0%, weekly 43%. Core wrote A1 and C2-C4 itself in ../bd-work/R4-C1; no file locks remain. Next: ROADMAP build plan 2 onward.

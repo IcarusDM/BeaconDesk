@@ -16,6 +16,10 @@ python -I -S -B check.py
 
 The check uses a temporary workspace and synthetic data; databases are in memory or inside that workspace. Windows runtime, browser interaction and Android builds require separate evidence.
 
+## Radar
+
+The Radar view draws estimated areas for fixed Wi-Fi access points and lists every other signal without a position. An area is an estimate from signal strength: walls, or a device that moved since it was last walked around, can put the device outside the circle. An area appears only after two walks, at least half an hour apart, that each went around the access point while GPS was recording and the phone could reach the PC. `python locate.py <history.db>` prints the same estimates and changes nothing; its output is private.
+
 ## Bring all data along
 
 ~~~sh

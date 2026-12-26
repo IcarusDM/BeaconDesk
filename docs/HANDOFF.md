@@ -1,13 +1,15 @@
 # Handoff to the next Director
 
-The project lives at LemonSPY/BeaconDesk on main. Start at this repository root. Original IDs in the bootstrap log refer to the old repository. Use git log for local SHAs.
+The project lives at LemonSPY/BeaconDesk. Start at the repository root.
 
-BD-04 is integrated on base a42d840: Core 4acf1fe and 058023e, Map & Library 7a33a4a (merge c51e0ea), plus these records. It adds portable.py (data copy and restore), holds invalid GPS points, fixes the double Pixel listing and refreshes the role files and plan. No file locks or pending reviews. Worktrees ../bd-work/R1-C1, R1-M1, R1-int, R2-P1, R3-K1, R4-C1 and R4-M hold integrated work only.
+**main is 5c73645**, the version before the map work. The owner asked to keep it that way (2026-12-26). The main checkout is what the keeper serves.
 
-Server: the keeper runs the main checkout and was not restarted. The running monitor predates this merge; library.py changes apply at the next monitor start, which adds the rejected_fixes table. No backup is made for that additive table.
+**radar-mapping** holds all of BD-05: area estimates (locate.py), the radar API (radar.py, monitor.py), the radar view and these records. Independent review approved e08f290; later commits are text only. `python -I -S -B check.py` passed there (70 Python tests, 17 radar, 11 route, 4 signal cases). Nothing on it has run against real data, a live server or real imagery. Worktree ../bd-work/R5-C1.
 
-Phone: app 1.7 (8), unchanged in BD-04.
+First next action: ask the owner whether and when radar-mapping goes to main. After that and a monitor start, set a home location and check the radar with them. Areas need two walks around an access point, 30 minutes apart, with GPS recording and the phone connected to the PC; only Wi-Fi readings taken after that start record the address type, so older walks place nothing.
 
-First next action: check how the Claude desktop app's private copy of new %LOCALAPPDATA% files affects the running keeper and an export (ROADMAP follow-ups). Then, with the owner's yes, prove the data copy on real data (ROADMAP build plan 2); the owner runs any restore. Still untested: a full wireless-debugging off/on or phone reboot with the keeper running, and the adb server surviving a keeper stop. Still unproven: that an ordinary app is blocked from PairActivity.
+Then: the Claude desktop app's private copy of new %LOCALAPPDATA% files. On 2026-12-26 the owner checked and found no private copy of the data folder under Packages\*\LocalCache\Local, so it is not affecting data now. Check again before the first export. Then, with the owner's yes, prove the data copy on real data (ROADMAP build plan 2).
 
-Evidence: `python -I -S -B check.py` passed (51 Python tests, 10 route and 4 signal cases). portable.py has only seen synthetic data.
+The Director was to stop the server after this session's final report. Phone: app 1.7 (8), unchanged.
+
+Still untested: a full wireless-debugging off/on or phone reboot with the keeper running, and the adb server surviving a keeper stop. Still unproven: that an ordinary app is blocked from PairActivity.

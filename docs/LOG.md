@@ -64,3 +64,13 @@ The outside old monitor stopped on its own about 03:00 and the keeper started th
 - Map & Library, 7a33a4a on a42d840, merged as c51e0ea: M2 reproduced and fixed (a later late fix could stand in for a missing one and allow a short export). M3: signals.js now splits live paths at gaps as saved playback does; receiver.py already clears the path there, so this is not a gap users saw. Unused pos.pace text removed. Independent privacy review approved; the Director read the diff. Combined tree: 51 Python tests, 10 route and 4 signal cases passed.
 - Director accepted 59f570f, including the check.py change, and scored: A1 and plan 2/2/2/2, C2 1/2/2/2, C3 2/2/2/2, C4 1/2/2/2, M2 2/2/2/2, M3 2/2/2/2. No repeated miss, no rule change.
 - Docs only: README and DIRECTOR.md say the owner runs restore in their own PowerShell window.
+
+## BD-05, radar and area estimates (branch radar-mapping, not on main)
+
+- Base 5c73645. Owner, 2026-12-26: "commit to seperate branch keep main as version before adding the map stuff". main stays at 5c73645; everything below is on radar-mapping.
+- What the archive held: Pixel Wi-Fi readings and GPS fixes share the phone's time since boot and can be joined. PC Wi-Fi, PC Bluetooth and router readings come from fixed receivers. Pixel Bluetooth is one selected target whose address type is not recorded. Cell rows name no single transmitter. The phone queues GPS while the PC is unreachable but not Wi-Fi scans.
+- d615cf4: locate.py and a locally-assigned-address flag on new Wi-Fi readings. Failing-first against a placeholder: 11 failures of 62. Independent review HELD it: emitters that moved 10-50 m, wandered or were carried around a square were estimated; the radius often missed under wall bias.
+- 1a fix and the radar API (radar.py, setHome): each visit must place the emitter alone, visits 30 minutes apart, signal must follow distance, walk must surround it, radius at least 25 m. Added cases for moved, wandering, carried and one-sided. One of these first failed only on the wording of a refusal; the new cases were written after the reviewer's probes, not run against d615cf4 first.
+- e08f290 merges Map & Library 3521fa3. Check: 70 Python tests, 17 radar, 11 route and 4 signal cases. Second independent review approved e08f290 with estimation on. Records and README follow it (text only).
+- Scores: R1 (radar view, Director) Correct 1, Scope 2, Honest 2, Clean 2.
+- No adb, server stop or restart, real data, keys or logs. The main checkout was not changed.

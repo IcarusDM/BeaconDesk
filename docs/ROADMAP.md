@@ -21,6 +21,26 @@ Core maintains this queue. Data safety and portability come first, then faithful
 | 11 | Offline geometry and timeline fixtures: missing pages, clock shifts, crossings, overlaps, uncertainty gates, saved imagery at different scales. | tests/ | Cases in the check. | none |
 | 12 | Deeper analysis. Deferred until the owner accepts recording quality. | | | Owner |
 
+## Radar and mapping (branch radar-mapping)
+
+| Stage | What | Needs |
+| --- | --- | --- |
+| 1 | Built in BD-05: area estimates for fixed Wi-Fi access points, radar API, radar view. Not on main, never run on real data. | Owner says when it goes to main; then a monitor start |
+| 2 | Phone keeps Wi-Fi scans in its outbox like GPS and asks for scans itself. Today readings are lost whenever the PC is unreachable, so only walks within its reach can map anything. Also send the network name, so phone-only hotspots can be excluded. | Install, Owner |
+| 3 | Phone Bluetooth scan with GPS and address type, so fixed beacons can be told from private addresses. | Install, Owner |
+| 4 | Calibration and a check of real areas against known access points; wall bias. | Owner |
+
+Backlog from BD-05:
+
+- A move followed by only a short new visit (under 8 places) is missed and the old area stays, drawn live while the device is heard anywhere. Refuse when the latest short visit contradicts the fit.
+- The radar does not say on screen that walls or a move can put a device outside its circle (README does).
+- UI: a late browser location still saves after leaving the Radar tab.
+- The old Overview "Signal radar" draws dots at made-up angles; make them rings or remove it.
+- Not built: added index and a read-only report of sizes, duplicates and junk. Nothing is deleted without the owner's yes.
+- An emitter past the 20 s estimating budget drops out until a later pass; late GPS fixes are ignored until it has a new reading; one malformed row aborts a pass (logged, retried).
+- The monitor.py radar and setHome branches have no runtime test.
+- A drone position is its own broadcast, shown only while 90 s fresh; confirm with the owner that this fits "no positions of moving devices".
+
 ## Release blockers for any phone or PC update
 
 - A phone build that does not send holdConflicts still loses its whole heartbeat on a conflict or invalid point and stalls. The installed 1.7 sends it.
