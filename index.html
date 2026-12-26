@@ -22,6 +22,7 @@
     <div class="heading">
       <h1>Radio map</h1><span id="surveyStats"></span>
       <select id="surveyDays" aria-label="Survey history"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select>
+      <button id="placePc" aria-pressed="false">Set PC location</button>
       <button id="surveyHelp">How to survey</button>
     </div>
     <div class="atlas-work">
@@ -50,7 +51,7 @@
         </div>
         <div id="mapKey"><span>● Pixel fix</span><span>◆ Estimate</span><span>◌ Uncertainty</span><span>● Review</span></div>
         <div id="mapScale"></div>
-        <div id="attribution">USGS The National Map · USDA aerial imagery</div>
+        <div id="attribution">USGS The National Map · Close views: Esri, Maxar, Earthstar Geographics</div>
       </div>
       <div class="atlas-list panel">
         <div class="atlas-controls">
@@ -104,7 +105,7 @@
     <p>Start the receiver on your paired Pixel and tap <b>Record my GPS route</b>. Wait for a clear GPS fix, then walk around the area from several directions. Tap <b>Finish GPS route</b> to stop.</p>
     <p><b>For an estimate</b> collect at least five separated readings around a stationary radio. GPS error must stay under 35 m. A wider loop and a clear view of the sky help. A straight line or standing still can leave the position unresolved.</p>
     <p><b>For movement links</b> repeat the survey on another visit. Review scores describe shared observations. They never establish ownership or intent.</p>
-    <p>Routes stay in this build’s local database. Imagery requests send visible tile numbers to USGS. Enable offline tiles only to use the local cache.</p>
+    <p>Routes stay in this build’s local database. Imagery requests send visible tile numbers to USGS, and close views send them to Esri. Enable offline tiles only to use the local cache.</p>
     <button class="primary" id="guideDone">Got it</button>
   </dialog>
 </body></html>

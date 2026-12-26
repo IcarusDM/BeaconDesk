@@ -22,6 +22,16 @@ The uncertainty radius depends on receiver error, spatial sampling, survey size 
 
 Separate visits yield independent estimates. The ordinary area combines the retained uncertainty circles into an outer polygon. Distant estimates are excluded with a median-distance test. If independent estimates from a new and an earlier survey differ by more than 90 meters and twice their combined radii, review shows the prior area and displacement. Movement, changes in the surroundings and reused addresses can all explain a shift.
 
+## Fixed PC receiver
+
+**Set PC location** stores one point in anchor.json beside the database. It is not part of the archive export. For each radio the Pixel surveyed, the PC readings from the same period join the position fit as one extra fixed receiver. It also counts as a viewing direction, so it can close a side the walk missed. It never creates an estimate on its own: the five-position and coverage rules still apply to the walk. The radio is assumed stationary.
+
+The two antennas hear at different strengths. Readings taken within the same ten seconds while the Pixel is within 15 m of the PC give the difference. With three or more radios compared, the median difference is removed and the PC may still disagree by 5 dB at no cost. Before that it may disagree by 10 dB. A fit that fails with the PC reading falls back to the walk alone.
+
+## Phone walking guide
+
+While a route records, the app shows GPS as waiting (over 35 m), usable (over 15 m) or good, and points to the next of sixteen spots: eight at 30 m and eight at 60 m around the PC, or around the first good fix when no PC position is set. A spot counts when a fix of 20 m or better comes within 10 m, or within the fix's own error if larger. The guide runs on the phone, so it keeps working out of Wi-Fi range. It does not know about fences or buildings; use Skip. The phone learns the PC position from a signed reply.
+
 ## Links and review
 
 patterns.py matches sightings within three seconds on the same trip. A scan with over twelve nearby radios cannot create a pair. The movement test checks gaps, plausible speed and locations at least 120 meters apart. Stationary estimates stay outside shared movement scoring.
@@ -32,6 +42,6 @@ Recurring receiver places require separate surveys or a gap of at least ten minu
 
 ## Map and testing
 
-atlas.js uses Web Mercator with map-relative pan, zoom and a scale bar. The desktop reuses the existing USGS local tile cache. Aerial coverage tops out at level 16 in this build. Further zoom magnifies the imagery. Cached-only mode, route, estimate outlines, usual areas, movement links and recurring zones are independent layers. The filter for overlapping markers is visual only.
+atlas.js uses Web Mercator with map-relative pan, zoom and a scale bar. The desktop reuses the existing USGS local tile cache. Cached USGS tiles stop at level 16. Levels 17 to 19 come from Esri World Imagery over a USGS level 16 base, and their native detail varies by area. Esri terms apply to those tiles. Level 20 magnifies level 19. Cached-only mode, route, estimate outlines, usual areas, movement links and recurring zones are independent layers. The filter for overlapping markers is visual only.
 
 Run python check.py for the positioning, GPS alignment, outlier, movement and repeated-visit fixtures. Run python tests/smoke.py for a disposable synthetic walk that exercises the API, aerial-map fallbacks, estimate selection, zoom and navigation back to the readings. Validate absolute accuracy with a transmitter whose position is independently known before relying on model radii.

@@ -29,7 +29,7 @@ TOP = ("history.db", "history.before-upgrade.db", "backups", "imagery", "manuf")
 # Left beside an old database, these would be applied to the restored one.
 SIDE = ("history.db-wal", "history.db-shm", "history.db-journal")
 ITEM = re.compile(r"history\.db|history\.before-upgrade\.db|backups/history-[01]\.db"
-                  r"|imagery/[0-9]{1,2}-[0-9]{1,5}-[0-9]{1,5}\.jpg|manuf")
+                  r"|imagery/[0-9]{1,2}-[0-9]{1,6}-[0-9]{1,6}\.jpg|manuf")
 NOTE = "BeaconDesk data copy. Private: locations, device names and the alert topic. No keys."
 
 

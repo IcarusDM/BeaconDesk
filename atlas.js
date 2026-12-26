@@ -50,6 +50,7 @@ window.atlasView=(()=>{
     const pts=model.route.map(([lat,lon])=>({lat,lon}));
     for (const {estimate} of Object.values(model.radios)) if (estimate) pts.push(estimate);
     if (model.receiver) pts.push(model.receiver);
+    if (model.anchor) pts.push(model.anchor);
     if (pts.length) frame(pts,Math.max(65,model.receiver?.accuracy||0));
     else {center=[39,-97];zoom=4;}
     render();
@@ -58,7 +59,8 @@ window.atlasView=(()=>{
     if(!model) return;
     const r=lookup.get(picked);
     let html="";
-    if(!model.receiver) html="<strong>Start a Pixel survey</strong>Record a GPS route in the receiver app to match radio readings to locations.";
+    if(placing) html="<strong>Click where your PC is</strong>Zoom in first for accuracy. Press Esc to cancel.";
+    else if(!model.receiver) html="<strong>Start a Pixel survey</strong>Record a GPS route in the receiver app to match radio readings to locations.";
     else if (r && status(r)==="rough") html="<strong>Pixel position · ±"+Math.ceil(r.rough.accuracy)+" m</strong>Heard from this area. The dashed ring shows receiver uncertainty.";
     else if (!model.usable) html="<strong>Waiting for clearer GPS</strong>All "+model.fixes+" fixes exceeded 35 m error. The blue circle locates the Pixel only.";
     else if (r && status(r)==="heard") html="<strong>Last heard here</strong>More viewing angles or clearer signal changes are needed for a transmitter estimate.";
@@ -68,25 +70,28 @@ window.atlasView=(()=>{
   }
   function tiles() {
     if (atlas.hidden) return;
-    const level=Math.max(2,Math.min(16,zoom)), size=256*2**(zoom-level);
-    const [x,y]=pixel(...center,level);
-    const left=x/256-geo.clientWidth/(2*size),top=y/256-geo.clientHeight/(2*size);
+    const top_=Math.max(2,Math.min(19,zoom));
     const visible=new Set();
     const wanted=[];
-    if ($("aerial").checked) {
+    // Close views keep the level 16 tiles underneath while sharper ones load.
+    for (const level of top_>16?[16,top_]:[top_]) {
+      const size=256*2**(zoom-level);
+      const [x,y]=pixel(...center,level);
+      const left=x/256-geo.clientWidth/(2*size),top=y/256-geo.clientHeight/(2*size);
+      if (!$("aerial").checked) continue;
       for (let i=Math.floor(left);i<Math.ceil(left+geo.clientWidth/size);i++)
         for (let j=Math.floor(top);j<Math.ceil(top+geo.clientHeight/size);j++) {
           if (j<0||j>=2**level) continue;
           const wrap=(i%2**level+2**level)%2**level;
           const url="/api/imagery/"+level+"/"+wrap+"/"+j+($("cachedOnly").checked?"?cached=1":"");
           visible.add(url);
-          wanted.push([url,Math.floor((i-left)*size),Math.floor((j-top)*size)]);
+          wanted.push([url,Math.floor((i-left)*size),Math.floor((j-top)*size),size,level]);
         }
     }
     for (const img of [...images.children]) if(!visible.has(img.dataset.url)) img.remove();
     const old=new Map([...images.children].map(t=>[t.dataset.url,t]));
     const changed=()=>{ errors=images.querySelectorAll(".failed").length;notice(); };
-    for(const [url,px,py] of wanted) {
+    for(const [url,px,py,size,level] of wanted) {
       let img=old.get(url);
       if (!img) {
         img=new Image();
@@ -97,7 +102,7 @@ window.atlasView=(()=>{
         img.src=url;
         images.append(img);
       }
-      Object.assign(img.style,{left:px+"px",top:py+"px",width:size+1+"px",height:size+1+"px"});
+      Object.assign(img.style,{left:px+"px",top:py+"px",width:size+1+"px",height:size+1+"px",zIndex:level});
     }
     changed();
     $("attribution").hidden=!$("aerial").checked;
@@ -169,6 +174,7 @@ window.atlasView=(()=>{
       marker(p,markerId,bucket.some(r=>r.sample.flags.length)?"review":first.sample.estimate?"estimate":"heard",
         name,"",bucket.length>1?bucket.length:first.sample.estimate?"◆":"◌");
     }
+    if(model.anchor) marker(model.anchor,"anchor","anchor","Your PC · fixed receiver","Your PC","PC");
     if(model.receiver) {
       const fix=model.receiver;
       ring(fix,fix.accuracy,colors.fix);
@@ -216,8 +222,30 @@ window.atlasView=(()=>{
     center=location(x+dx,y+dy);
     render();
   }
+  let placing=false;
+  function setPlacing(on) {
+    placing=on;
+    $("placePc").setAttribute("aria-pressed",String(on));
+    if(!on)$("geoNotice").innerHTML="";
+    notice();
+  }
+  async function savePc(body) {
+    const response=await fetch("/api/anchor",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(response.ok)update(true);
+    else $("surveyStats").textContent="Could not save the PC position";
+  }
+  $("placePc").onclick=()=>setPlacing(!placing);
+  window.addEventListener("keydown",e=>{if(e.key==="Escape"&&placing)setPlacing(false);});
   geo.addEventListener("pointerdown",e=>{
-    if(e.target.closest("button") || e.button!==0)return;
+    if(e.button!==0)return;
+    if(placing) {
+      const box=geo.getBoundingClientRect(),[x,y]=pixel(...center);
+      const [lat,lon]=location(x+e.clientX-box.left-geo.clientWidth/2,y+e.clientY-box.top-geo.clientHeight/2);
+      setPlacing(false);
+      savePc({lat,lon});
+      return;
+    }
+    if(e.target.closest("button"))return;
     geo.setPointerCapture(e.pointerId);
     drag=[e.pointerId,e.clientX,e.clientY];
   });
@@ -258,7 +286,7 @@ window.atlasView=(()=>{
     if (r.group.members.length>1) output.push("<p>Manually linked group · Showing this radio only</p>");
     if (fit) {
       output.push(`<b>${esc(fit.confidence)} confidence · ≈ ${Math.round(fit.radius)} m radius</b>
-        <p>Stationary estimate from ${fit.count} separated receiver positions. The ring shows model uncertainty.</p>`);
+        <p>Stationary estimate from ${fit.count} separated receiver positions${fit.pc?" and your PC":""}. The ring shows model uncertainty.</p>`);
     } else if (sample) {
       output.push("<b>Receiver sighting only</b><p>Need a wider survey around this radio or a clearer signal pattern.</p>");
     } else if (r.rough) {
@@ -329,7 +357,10 @@ window.atlasView=(()=>{
     const stepped=Object.keys(model.radios).length;
     const rough=radios.filter(r=>status(r)==="rough").length;
     $("surveyStats").textContent=model.fixes+" GPS fixes · "+model.usable+" usable · "+stepped+" surveyed · "+rough+" coarse";
-    $("surveyNotes").innerHTML=`<p><b>${model.links.length} movement links · ${model.zones.length} recurring places · ${radios.filter(r=>r.sample?.flags.length).length} flagged radios.</b> ${model.latest?"Last survey fix "+esc(date(model.latest))+".":""} ${model.limited?"Only the newest survey records are included. Narrow the time range.":""}</p>
+    const pc=!model.anchor?"Use Set PC location to add your PC as a fixed receiver."
+      :model.compared>=3?"PC and Pixel antennas compared on "+model.compared+" radios."
+      :"To calibrate the PC, record a route and hold the Pixel next to it for a minute.";
+    $("surveyNotes").innerHTML=`<p>${pc}</p><p><b>${model.links.length} movement links · ${model.zones.length} recurring places · ${radios.filter(r=>r.sample?.flags.length).length} flagged radios.</b> ${model.latest?"Last survey fix "+esc(date(model.latest))+".":""} ${model.limited?"Only the newest survey records are included. Narrow the time range.":""}</p>
       <p>Blue circles show receiver accuracy. Outlined estimates assume a stationary radio. Green areas combine repeated survey estimates. Purple markings show recurring visits and possible travel links.</p>`;
     render();
   }
@@ -358,6 +389,7 @@ window.atlasView=(()=>{
     }
     if(key.startsWith("zone:"))return groupView(key);
 
+    if (key==="anchor") {frame([model.anchor],45);render();return;}
     if (key==="receiver") {
       picked="";
       $("mapFilter").value="";

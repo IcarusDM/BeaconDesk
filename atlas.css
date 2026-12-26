@@ -101,3 +101,6 @@ main [hidden] {display:none!important}
 #inspector:not(:empty) {max-height:44%}
 #radioList button small {overflow-wrap:anywhere}
 @media (max-width:940px) {#inspector:not(:empty){max-height:370px}#mapKey{pointer-events:none}}
+
+#placePc[aria-pressed="true"] {background:#2265fa;color:white}
+#hotspots .anchor {background:#1b2740;border-radius:7px;min-width:32px}

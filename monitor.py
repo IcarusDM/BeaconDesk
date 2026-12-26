@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import atlas
+import json
 import secrets
 import sqlite3
 import sys
@@ -33,6 +34,8 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
     pixel.library = store
     pixel.radios = PixelRadio(store)
     sources = Collectors(store, pixel)
+    anchor_file = root / "anchor.json"
+    pixel.home = atlas.read_anchor(anchor_file)
     app = web.Application(client_max_size=4096)
 
     @web.middleware
@@ -95,7 +98,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
             sqlite3.connect((root / "history.db").as_uri() + "?mode=ro", uri=True)
         ) as conn:
             conn.execute("BEGIN")
-            return atlas.load(conn, days)
+            return atlas.load(conn, days, anchor=pixel.home)
 
     async def survey(request):
         try:
@@ -116,6 +119,24 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
                 result = await asyncio.to_thread(compute_map, days)
                 map_cache[days] = (time.monotonic(), observed, result)
             return web.json_response(map_cache[days][2], headers={"Cache-Control": "no-store"})
+
+    async def place(request):
+        try:
+            payload = await request.json()
+            if payload.get("clear") is True:
+                anchor_file.unlink(missing_ok=True)
+                pixel.home = None
+            else:
+                spot = atlas.valid_anchor(payload["lat"], payload["lon"])
+                if not spot:
+                    raise ValueError
+                anchor_file.write_text(json.dumps(spot), encoding="utf-8")
+                pixel.home = spot
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise web.HTTPBadRequest(text="Invalid position")
+        async with map_lock:
+            map_cache.clear()
+        return web.json_response({"saved": True})
 
     async def imagery(request):
         tile = [int(request.match_info[k]) for k in ("z", "x", "y")]
@@ -177,6 +198,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
     app.router.add_get(r"/api/imagery/{z:[0-9]+}/{x:[0-9]+}/{y:[0-9]+}", imagery)
     app.router.add_get("/api/history", history)
     app.router.add_post("/api/edit", edit)
+    app.router.add_post("/api/anchor", place)
     app.cleanup_ctx.append(background)
     return app
 

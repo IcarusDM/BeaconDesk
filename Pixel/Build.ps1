@@ -13,7 +13,7 @@ function Invoke-AndroidBuild {
     & $Tool @Options
     if ($LASTEXITCODE -ne 0) { throw "$Tool failed" }
 }
-Invoke-AndroidBuild javac @('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',($platform+';'+$toolDir+'\core-lambda-stubs.jar'),'-d',$classes,"$PSScriptRoot\ReceiverActivity.java","$PSScriptRoot\RangingService.java","$PSScriptRoot\RemoteIdService.java","$PSScriptRoot\RemoteId.java","$PSScriptRoot\RadioStats.java","$PSScriptRoot\PairActivity.java","$PSScriptRoot\LinkAuth.java")
+Invoke-AndroidBuild javac @('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',($platform+';'+$toolDir+'\core-lambda-stubs.jar'),'-d',$classes,"$PSScriptRoot\ReceiverActivity.java","$PSScriptRoot\RangingService.java","$PSScriptRoot\RemoteIdService.java","$PSScriptRoot\RemoteId.java","$PSScriptRoot\RadioStats.java","$PSScriptRoot\PairActivity.java","$PSScriptRoot\LinkAuth.java","$PSScriptRoot\WalkGuide.java","$PSScriptRoot\WalkView.java")
 Invoke-AndroidBuild jar @('cf',"$build\receiver.jar",'-C',$classes,'.')
 Invoke-AndroidBuild "$toolDir\d8.bat" @('--min-api','31','--lib',$platform,'--output',$build,"$build\receiver.jar")
 Invoke-AndroidBuild "$toolDir\aapt2.exe" @('link','-I',$platform,'--manifest',"$PSScriptRoot\AndroidManifest.xml",'-o',"$build\linked.apk")

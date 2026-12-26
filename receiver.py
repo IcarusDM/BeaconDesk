@@ -17,6 +17,7 @@ class Receiver:
         self.secret = secret
         self.radios=None
         self.fixed=False
+        self.home=None  # the PC position placed on the map
         self.path=deque(maxlen=18)
         self.next_fix=0
         self.last_phone = 0
@@ -112,7 +113,11 @@ class Receiver:
                                        source="Pixel BLE",signal=value,selection=self.selection,
                                        elapsedNanos=tick,received=time.time()):
                     self.reading("phone",value)
-        reply=json.dumps(dict(ack=ack,held=conflicts or [],session=self.session,mac=self.address)).encode()
+        answer=dict(ack=ack,held=conflicts or [],session=self.session,mac=self.address)
+        # Only a phone that proved the key learns where the PC is.
+        if nonce and self.home:
+            answer["home"]=[self.home["lat"],self.home["lon"]]
+        reply=json.dumps(answer).encode()
         headers={"Cache-Control":"no-store"}
         if nonce:
             headers["X-Proof"]=self.proof(b"reply",nonce,reply)

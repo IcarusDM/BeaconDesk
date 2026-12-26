@@ -72,6 +72,36 @@ class SurveyTests(unittest.TestCase):
         self.assertGreater(len(item["usual"]["outline"]), 3)
         self.assertGreater(item["estimate"]["lon"], item["change"]["previous"]["lon"])
 
+    def test_fixed_pc_fills_in_the_side_nobody_walked(self):
+        # The transmitter sits at x=14, y=-11. The walk only covers one side of it.
+        walk = [p for p in loop("half", 0) if p["lon"] <= -88]
+        pc = dict(lat=40 + 20 / 111195, lon=-88 + 60 / 85180, accuracy=4, tolerance=5,
+                  signal=-34 - 24 * math.log10(math.hypot(46, 31)))
+        self.assertIsNone(atlas.fit_radio(walk))
+        fit = atlas.fit_radio(walk, pc)
+        self.assertTrue(fit and fit["pc"])
+        miss = math.hypot((fit["lon"] + 88) * 85180 - 14, (fit["lat"] - 40) * 111195 + 11)
+        self.assertLess(miss, fit["radius"] + 5)
+
+    def test_pc_antenna_is_compared_and_bad_anchor_files_are_ignored(self):
+        db = sqlite3.connect(":memory:", isolation_level=None)
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE measurements(device TEXT,stamp REAL,reading TEXT)")
+        tracks = {}
+        for key in "abc":
+            tracks[key] = [dict(lat=40, lon=-88, time=1000, accuracy=5, signal=-60)]
+            db.execute("INSERT INTO measurements VALUES(?,1001,?)",
+                       (key, '{"source":"PC BLE","signal":-52}'))
+        rows, compared = atlas.anchor_readings(db, tracks, dict(lat=40, lon=-88))
+        self.assertEqual((3, -60, 5), (compared, rows["a"]["signal"], rows["a"]["tolerance"]))
+        del tracks["c"]
+        rows, _ = atlas.anchor_readings(db, tracks, dict(lat=40, lon=-88))
+        self.assertEqual((-52, 10), (rows["a"]["signal"], rows["a"]["tolerance"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "anchor.json"
+            path.write_text('{"lat": 91, "lon": 0}')
+            self.assertIsNone(atlas.read_anchor(path))
+
     def test_one_fixed_point_never_maps_a_transmitter(self):
         radio = [
             dict(lat=40, lon=-88, time=i, accuracy=6, signal=-60 - i % 9, trip="sit") for i in range(60)

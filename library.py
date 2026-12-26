@@ -25,6 +25,13 @@ def backup(root):
     return dest.stat().st_mtime
 
 
+def tile_url(z,x,y):
+    """USGS tiles stop at level 16. Closer views use Esri World Imagery."""
+    if z<=16:
+        return f"https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
+    return f"https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+
+
 class Library:
     def __init__(self, db, root):
         self.tiles = root/"imagery"
@@ -34,7 +41,7 @@ class Library:
         # Index ancestor cells so saved detail survives changes in zoom after a restart.
         self.cached_children = {}
         for image in self.tiles.glob("*.jpg"):
-            match=re.fullmatch(r"([0-9]{1,2})-([0-9]{1,5})-([0-9]{1,5})",image.stem)
+            match=re.fullmatch(r"([0-9]{1,2})-([0-9]{1,6})-([0-9]{1,6})",image.stem)
             if match:
                 self.index_tile(*map(int,match.groups()))
         self.db = db
@@ -197,14 +204,14 @@ class Library:
         if not isinstance(tile,list) or len(tile)!=3 or any(type(v) is not int for v in tile):
             raise web.HTTPBadRequest()
         z,x,y=tile
-        if not 2<=z<=16 or not 0<=x<2**z or not 0<=y<2**z:
+        if not 2<=z<=19 or not 0<=x<2**z or not 0<=y<2**z:
             raise web.HTTPBadRequest()
         path=self.tiles/f"{z}-{x}-{y}.jpg"
         async with self.tile_locks[hash(path)%len(self.tile_locks)], self.downloads:
             if not path.exists():
                 if saved_only:
                     raise web.HTTPNotFound()
-                url=f"https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
+                url=tile_url(z,x,y)
                 try:
                     async with ClientSession() as client:
                         async with client.get(url,timeout=12) as response:

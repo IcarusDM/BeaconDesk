@@ -30,6 +30,9 @@ public final class RangingService extends Service {
     private RadioStats stats;
     static volatile String routeState="GPS off";
     static volatile boolean recording;
+    static final WalkGuide guide=new WalkGuide();
+    static volatile float fixAccuracy, fixHeading=-1;
+    static volatile long fixTick;
     private final Object queueLock=new Object();
     private android.database.sqlite.SQLiteDatabase journal;
     private String trip;
@@ -37,6 +40,10 @@ public final class RangingService extends Service {
     private final android.location.LocationListener listener=location->{
         long tick=location.getElapsedRealtimeNanos();
         if(!recording || tick<=previousFix || !location.hasAccuracy() || location.getAccuracy()<=0)return;
+        fixAccuracy=location.getAccuracy();
+        fixTick=tick;
+        fixHeading=location.hasBearing() && location.hasSpeed() && location.getSpeed()>0.8f?location.getBearing():-1f;
+        synchronized(guide){guide.update(location.getLatitude(),location.getLongitude(),location.getAccuracy());}
         android.content.ContentValues row=new android.content.ContentValues();
         row.put("trip",trip);
         row.put("elapsed",tick/1000000L);
@@ -69,6 +76,12 @@ public final class RangingService extends Service {
                 }
                 trip=java.util.UUID.randomUUID().toString().replace("-","");
                 previousFix=SystemClock.elapsedRealtimeNanos();
+                fixTick=0;
+                synchronized(guide){
+                    guide.reset();
+                    android.content.SharedPreferences saved=getSharedPreferences("local",0);
+                    if(saved.contains("homeLat"))guide.center(saved.getFloat("homeLat",0),saved.getFloat("homeLon",0));
+                }
                 gps.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER,1000L,0f,listener);
                 recording=true;
                 routeState="Recording · waiting for GPS";
@@ -398,6 +411,12 @@ public final class RangingService extends Service {
             }
             failures=0;
             if(body.has("rssi"))sentSample=sample;
+            org.json.JSONArray home=reply.optJSONArray("home");
+            if(home!=null){
+                float lat=(float)home.getDouble(0), lon=(float)home.getDouble(1);
+                getSharedPreferences("local",0).edit().putFloat("homeLat",lat).putFloat("homeLon",lon).apply();
+                synchronized(guide){guide.center(lat,lon);}
+            }
             int id=reply.getInt("session");
             String mac=reply.getString("mac");
             main.post(()->{

@@ -2,6 +2,7 @@
 
 from bisect import bisect_left
 from collections import defaultdict
+import json
 from statistics import median
 import time
 import math
@@ -58,7 +59,69 @@ def thin(rows, limit):
     return [rows[round(i * (len(rows) - 1) / (limit - 1))] for i in range(limit)]
 
 
-def fit_radio(points):
+def read_anchor(path):
+    """The fixed PC position the owner placed on the map, or None."""
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        return valid_anchor(saved["lat"], saved["lon"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def valid_anchor(lat, lon):
+    if not all(type(v) in (int, float) and math.isfinite(v) for v in (lat, lon)):
+        return None
+    if abs(lat) >= 85 or abs(lon) > 180:
+        return None
+    return dict(lat=float(lat), lon=float(lon))
+
+
+def anchor_readings(db, tracks, anchor):
+    """What the PC at its fixed spot heard for each surveyed radio.
+
+    The two antennas differ. Walking the Pixel close to the PC measures that
+    difference; until three radios have been compared the tolerance stays wide.
+    """
+    home = (anchor["lat"], anchor["lon"])
+    near = {
+        (key, int(p["time"] // 10)): p["signal"]
+        for key, points in tracks.items()
+        for p in points
+        if p["accuracy"] <= 20 and _distance(home, (p["lat"], p["lon"])) <= 15
+    }
+    times = [p["time"] for points in tracks.values() for p in points]
+    if not times:
+        return {}, 0
+    levels = defaultdict(list)
+    gaps = defaultdict(list)
+    for key, bucket, level in db.execute(
+        """
+        SELECT device,CAST(stamp/10 AS INTEGER),avg(json_extract(reading,'$.signal'))
+        FROM measurements WHERE stamp BETWEEN ? AND ?
+          AND json_extract(reading,'$.source') IN ('PC Wi-Fi','PC BLE')
+        GROUP BY device,CAST(stamp/10 AS INTEGER)
+    """,
+        (min(times) - 30, max(times) + 30),
+    ):
+        if key in tracks and level is not None and -127 < level < 0:
+            levels[key].append(level)
+            if (key, bucket) in near:
+                gaps[key].append(level - near[key, bucket])
+    calibrated = len(gaps) >= 3
+    offset = median(median(v) for v in gaps.values()) if calibrated else 0
+    rows = {
+        key: dict(
+            anchor,
+            accuracy=4,
+            signal=median(values) - offset,
+            tolerance=5 if calibrated else 10,
+        )
+        for key, values in levels.items()
+    }
+    return rows, len(gaps)
+
+
+def fit_radio(points, anchor=None):
     # Do not let a drive down the highway become a single giant footprint.
     # Keep the densest local patch, with receiver position and radio RSSI separate.
     if len(points) < 5:
@@ -80,17 +143,22 @@ def fit_radio(points):
     for p in local:
         grid[(round(p["lat"] * 20000), round(p["lon"] * 20000))].append(p)
     reduced = [dict(q[-1], signal=median(p["signal"] for p in q)) for q in grid.values()]
-    result = estimate(thin(reduced, 56))
+    sites = thin(reduced, 56)
+    result = None
+    if anchor and _distance(focus, (anchor["lat"], anchor["lon"])) < 250:
+        result = estimate(sites, anchor)
+    # A fixed reading that disagrees with the walk must not erase the walk's fit.
+    result = result or estimate(sites)
     if result and result["radius"] <= 140:
         return result
     return None
 
 
-def usual_and_changes(points):
+def usual_and_changes(points, anchor=None):
     trips = defaultdict(list)
     for p in points:
         trips[p["trip"]].append(p)
-    fit = fit_radio(points)
+    fit = fit_radio(points, anchor)
     if len(trips) < 2:
         return fit, None
     previous = [p for p in points if p["trip"] != points[-1]["trip"]]
@@ -171,12 +239,12 @@ def movement_groups(links):
     return sorted(groups, key=lambda group: -len(group["ids"]))
 
 
-def analyze_tracks(tracks, now):
+def analyze_tracks(tracks, now, anchors={}):
     radios = {}
     for key, points in tracks.items():
         ordered = sorted(points, key=lambda p: p["time"])
         latest = ordered[-1]
-        fit, change = usual_and_changes(ordered)
+        fit, change = usual_and_changes(ordered, anchors.get(key))
         trail = [[p["lat"], p["lon"], p["time"], p["signal"]] for p in thin(ordered, 160)]
         row = dict(
             samples=len(ordered),
@@ -236,7 +304,7 @@ def analyze_tracks(tracks, now):
     )
 
 
-def load(db, days, now=None):
+def load(db, days, now=None, anchor=None):
     now = time.time() if now is None else now
     since = now - days * DAY
     fixes = list(
@@ -264,6 +332,8 @@ def load(db, days, now=None):
         radios={},
         links=[],
         zones=[],
+        anchor=anchor,
+        compared=0,
     )
     # Inaccurate GPS can still put a receiver on the map. Never pass those
     # points to the position, proximity or movement solvers.
@@ -300,5 +370,8 @@ def load(db, days, now=None):
             if f[4] < item["accuracy"]:
                 item.update(lat=f[2], lon=f[3], accuracy=f[4], time=stamp, signal=level)
     tracks = track_points(fixes, reversed(raw[:MAX_READINGS]))
-    snapshot.update(analyze_tracks(tracks, now))
+    anchors = {}
+    if anchor:
+        anchors, snapshot["compared"] = anchor_readings(db, tracks, anchor)
+    snapshot.update(analyze_tracks(tracks, now, anchors))
     return snapshot

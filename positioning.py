@@ -30,8 +30,12 @@ def _loss(errors):
     return sum(e * e if e <= 6 else 12 * e - 36 for e in errors) / len(errors)
 
 
-def estimate(points):
-    """Estimate a stationary source and its sampled area. Radius is heuristic."""
+def estimate(points, anchor=None):
+    """Estimate a stationary source and its sampled area. Radius is heuristic.
+
+    anchor is one fixed receiver with a different antenna: its level may differ
+    from the walking receiver's model by up to anchor["tolerance"] dB for free.
+    """
     rows = []
     for p in points:
         try:
@@ -85,6 +89,13 @@ def estimate(points):
     if len(selected) < 5:
         return None
 
+    home = None
+    if anchor:
+        home = (
+            ((anchor["lon"] - lon0 + 180) % 360 - 180) * dx,
+            (anchor["lat"] - lat0) * dy,
+        )
+
     def geometry(data):
         hull = _hull([p[:2] for p in data])
         if len(hull) < 3:
@@ -116,7 +127,13 @@ def estimate(points):
                         levels = [p[3] + slope * d for p, d in zip(data, logs)]
                         level = median(levels)
                         errors = [abs(v - level) for v in levels]
-                        candidates.append((_loss(errors), pos, errors))
+                        weighted = errors
+                        if home:
+                            d = math.log10(max(_distance(pos, home), anchor["accuracy"], 1))
+                            miss = abs(anchor["signal"] + slope * d - level) - anchor["tolerance"]
+                            # One long fixed listen counts like a few walking sites.
+                            weighted = errors + [max(0.0, miss)] * 3
+                        candidates.append((_loss(weighted), pos, errors))
             best = min(candidates)
             trials.extend(candidates)
             x, y = best[1]
@@ -142,8 +159,9 @@ def estimate(points):
     flat = _loss([abs(s - baseline) for s in signals])
     if flat < 4 or score > 0.65 * flat or median(errors) > 6:
         return None
+    viewpoints = [p[:2] for p in clean] + ([home] if home else [])
     angles = sorted(
-        math.atan2(p[1] - pos[1], p[0] - pos[0]) for p in clean if _distance(pos, p) >= spacing / 2
+        math.atan2(p[1] - pos[1], p[0] - pos[0]) for p in viewpoints if _distance(pos, p) >= spacing / 2
     )
     if len(angles) < 3 or max(
         b - a for a, b in zip(angles, angles[1:] + [angles[0] + 2 * math.pi])
@@ -168,4 +186,5 @@ def estimate(points):
         confidence=confidence,
         count=len(clean),
         method="robust log-distance RSSI fit",
+        pc=bool(home),
     )

@@ -45,6 +45,50 @@ public class ReceiverActivity extends Activity {
         box.setPadding(54,96,54,70);
         box.setBackgroundColor(Color.parseColor("#0d1822"));
         box.addView(line("BeaconDesk",28,"#72ebd4"));
+        box.addView(line("My routes",21,"#76ebca"));
+        TextView gpsInfo=line("",22,"#ffffff");
+        gpsInfo.setPadding(30,30,30,30);
+        TextView walkInfo=line("",24,"#ffd34d");
+        WalkView walk=new WalkView(this);
+        Button routeButton=new Button(this);
+        routeButton.setOnClickListener(v->{
+            if(RangingService.running)startService(new Intent(this,RangingService.class).setAction("route"));
+            else start();
+        });
+        Button skip=new Button(this);
+        skip.setText("Can't get there · skip this spot");
+        skip.setOnClickListener(v->{
+            synchronized(RangingService.guide){RangingService.guide.skip();}
+            walk.invalidate();
+        });
+        TextView routeInfo=line("",15,"#76ebca");
+        for(android.view.View v:new android.view.View[]{routeButton,gpsInfo,walkInfo,walk,skip,routeInfo})box.addView(v);
+        box.addView(line("Yellow is your next spot, green is done, north is up. Stay on ground you may walk on. Points stay on this phone until saved to your PC.",14,"#a1bacb"));
+        routeButton.post(new Runnable(){
+            @Override public void run(){
+                boolean on=RangingService.recording;
+                routeButton.setText(!RangingService.running?"Start receiver first":on?"Finish GPS route":"Record my GPS route");
+                routeInfo.setText(RangingService.routeState);
+                int shown=on?android.view.View.VISIBLE:android.view.View.GONE;
+                for(android.view.View v:new android.view.View[]{gpsInfo,walkInfo,walk,skip})v.setVisibility(shown);
+                if(on){
+                    float accuracy=RangingService.fixAccuracy;
+                    boolean fresh=RangingService.fixTick>0 &&
+                        android.os.SystemClock.elapsedRealtimeNanos()-RangingService.fixTick<5000000000L;
+                    int level=!fresh || accuracy>WalkGuide.USABLE?0:accuracy>WalkGuide.GOOD?1:2;
+                    gpsInfo.setText((!fresh?"WAIT · searching for GPS":level==0?"WAIT · GPS too rough":
+                        level==1?"OK · GPS usable":"GOOD · GPS is good")+(fresh?" · ±"+Math.round(accuracy)+" m":""));
+                    gpsInfo.setBackgroundColor(Color.parseColor(new String[]{"#8c2f2f","#806018","#17704a"}[level]));
+                    synchronized(RangingService.guide){
+                        walkInfo.setText(level==0?"Stand still under open sky":
+                            RangingService.guide.instruction(RangingService.fixHeading)+"\n"+
+                            RangingService.guide.reached()+" of "+WalkGuide.COUNT+" spots covered");
+                    }
+                    walk.invalidate();
+                }
+                if(routeButton.isAttachedToWindow())routeButton.postDelayed(this,1000);
+            }
+        });
         RemoteIdService.channels(this);
         box.addView(line("Drone Remote ID",21,"#e8f1fa"));
         radioStatus=line(RemoteIdService.display,15,"#b9cce0");
@@ -70,23 +114,6 @@ public class ReceiverActivity extends Activity {
         button = new Button(this);
         button.setOnClickListener(v -> { if (RangingService.running) stopService(new Intent(this,RangingService.class)); else start(); });
         box.addView(button);
-        box.addView(line("My routes",21,"#76ebca"));
-        box.addView(line("Start the receiver, then record this Pixel’s GPS once per second when available. Points stay on this phone until saved to your PC. Recording continues with the screen off. Stop the route or receiver to finish.",15,"#a1bacb"));
-        TextView routeInfo=line("",15,"#76ebca");
-        Button routeButton=new Button(this);
-        routeButton.setOnClickListener(v->{
-            if(RangingService.running)startService(new Intent(this,RangingService.class).setAction("route"));
-        });
-        box.addView(routeButton);
-        box.addView(routeInfo);
-        routeButton.post(new Runnable(){
-            @Override public void run(){
-                routeButton.setEnabled(RangingService.running);
-                routeButton.setText(RangingService.recording?"Finish GPS route":"Record my GPS route");
-                routeInfo.setText(RangingService.routeState);
-                if(routeButton.isAttachedToWindow())routeButton.postDelayed(this,1000);
-            }
-        });
         box.addView(line("Background mode sends Wi-Fi channel and strength readings, cellular band summaries, motion state and nearby Bluetooth advertisements to this PC. Stop from the notification.",15,"#a1bacb"));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
