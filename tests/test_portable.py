@@ -128,6 +128,27 @@ class Portable(unittest.TestCase):
         self.assertEqual([".zip"], [p.suffix for p in made])
         self.assertIn("private", out.getvalue())
 
+    def test_names_crafted_to_leave_the_scratch_folder_are_blocked(self):
+        # The folder does not exist, so nothing can be created if the guard fails.
+        outside = Path.cwd().resolve().parent / "no-such-folder" / "x.db"
+        back = "/.." * 40
+        inside = (Path.cwd().resolve() / "x").as_uri()
+        for name, uri in ((outside.as_uri() + "%00" + back + "/" + (Path.cwd().resolve() / "x").as_posix()[3:], True),
+                          ("file:/" + inside.split("///", 1)[1] + "?" + back + "/" + outside.as_posix()[3:], False)):
+            with self.assertRaises(RuntimeError):
+                sqlite3.connect(name, uri=uri)
+
+    def test_snapshot_ages_survive_the_move(self):
+        os.utime(self.data / "backups" / "history-0.db", (1_000_000_000, 1_000_000_000))
+        portable.restore(self.export(), data=self.new)
+        self.assertEqual(1_000_000_000, (self.new / "backups" / "history-0.db").stat().st_mtime)
+
+    def test_a_damaged_database_is_named(self):
+        (self.data / "backups" / "history-1.db").write_bytes(b"not a database" * 100)
+        with self.assertRaisesRegex(portable.Refused, "history-1.db"):
+            self.export()
+        self.assertEqual([], list(self.root.glob("copy.zip*")))
+
     def existing(self):
         make_db(self.new / "history.db", "new pc")
         (self.new / "history.db-wal").write_bytes(b"stale")
@@ -164,6 +185,35 @@ class Portable(unittest.TestCase):
             portable.restore(archive, data=self.new, set_aside=True)
         self.assertEqual(before, files(self.new))
 
+    def test_the_write_ahead_log_leaves_before_its_database(self):
+        # A log left without its database is deleted by the next monitor start.
+        archive, moved = self.export(), []
+        self.existing()
+        real = portable.move
+
+        def record(source, target):
+            moved.append(source.name)
+            real(source, target)
+
+        with patch.object(portable, "move", record):
+            portable.restore(archive, data=self.new, set_aside=True)
+        self.assertEqual(["history.db-wal", "history.db"], moved[:2])
+
+    def test_a_failed_rollback_says_where_the_old_history_is(self):
+        archive = self.export()
+        self.existing()
+        real, moves = portable.move, []
+
+        def failing(source, target):
+            moves.append(source)
+            if len(moves) >= 3:
+                raise OSError("synthetic")
+            real(source, target)
+
+        with patch.object(portable, "move", failing), self.assertRaisesRegex(portable.Refused, "replaced-"):
+            portable.restore(archive, data=self.new, set_aside=True)
+        self.assertEqual(1, len(list(self.new.glob("replaced-*/history.db"))))
+
     def test_refused_while_the_monitor_or_keeper_runs(self):
         archive = self.export()
         with patch.object(portable, "running", lambda: True), self.assertRaises(portable.Refused):
@@ -194,6 +244,8 @@ class Portable(unittest.TestCase):
         image.unlink()
         refused()
         image.write_bytes(good)
+        (folder / "manifest.json").write_text(json.dumps(dict(json.loads(listing), files=["history.db"])))
+        refused()
         for name in ("../escape", "pixel.key", "imagery/../pixel.key"):
             manifest = json.loads(listing)
             manifest["files"][name] = manifest["files"]["manuf"]

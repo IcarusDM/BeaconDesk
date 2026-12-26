@@ -23,6 +23,7 @@ Core maintains this queue. Data safety and portability come first, then faithful
 
 ## Release blockers for any phone or PC update
 
+- A phone build that does not send holdConflicts still loses its whole heartbeat on a conflict or invalid point and stalls. The installed 1.7 sends it.
 - Upgrade the PC before the phone. App 1.7 sends nothing to a monitor started before BD-02.
 - Old-monitor rollback after upgrade: old code cannot insert into an upgraded database, so BLE estimates fail (reproduced synthetically). This includes starting the old CAP-3D monitor.
 - Not proven: that an ordinary app is blocked from PairActivity. It rests on the DUMP declaration in android-35 android.jar (signature|privileged|development) and AOSP's Shell manifest requesting it. An app the owner grants DUMP with `adb shell pm grant` could pair.
@@ -39,7 +40,7 @@ Core maintains this queue. Data safety and portability come first, then faithful
 
 ## Follow-ups
 
-- BD-04: a restore stopped by power loss between moves can leave the old database and its -wal in different folders; both are kept. An export needs about three times its size in free space. A killed export or restore can leave a private `.part` or `.restoring-` folder behind. The copy is not encrypted.
+- BD-04: a restore stopped by power loss between moves can leave the old database and its -wal in different folders. Do not start BeaconDesk until they are back together: the log moves first, so it is not deleted, but a database opened without it lacks its latest rows. An export needs about three times its size in free space. A killed export or restore can leave a private `.part` or `.restoring-` folder behind. The copy is not encrypted.
 - BD-04: the phone calls every held point a "GPS conflict", invalid ones too.
 - BD-03: Windows may resolve `adb` from the checkout root first (as connect.py does); an adb call in flight when the keeper dies has nobody enforcing its timeout; a keeper that cannot join its own job inside a job forbidding breakaway would silently never restore the link.
 - The upgrade is one-way. It keeps legacy_positions, which any future per-device deletion must cover, as it must rejected_fixes.

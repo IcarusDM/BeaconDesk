@@ -84,7 +84,8 @@ def unpack(copy, into):
     try:
         with closing(zipfile.ZipFile(copy)) if copy.is_file() else closing(Folder(copy)) as source:
             with source.open(MANIFEST) as stream:
-                listed = json.load(stream)["files"]
+                manifest = json.load(stream)
+            listed, modified = manifest["files"], manifest["modified"]
             if "history.db" not in listed or not all(ITEM.fullmatch(name) for name in listed):
                 raise Refused("The copy lists files that are not BeaconDesk data.")
             for name, expected in listed.items():
@@ -97,7 +98,10 @@ def unpack(copy, into):
                 if name.endswith(".db"):
                     with closing(sqlite3.connect(target.as_uri() + "?mode=ro", uri=True)) as db:
                         check_database(db, name)
-    except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile, sqlite3.DatabaseError) as error:
+                os.utime(target, (modified[name], modified[name]))  # snapshot rotation goes by age
+    except Refused:
+        raise
+    except Exception as error:  # whatever a bad copy raises, it is refused
         raise Refused(f"The copy is damaged or incomplete ({type(error).__name__}).") from error
 
 
@@ -135,16 +139,21 @@ def export(where=None, data=None):
     staging = target.with_name(target.name + ".part")
     staging.mkdir()
     try:
-        files, listed = staging / "files", {}
+        files, listed, modified = staging / "files", {}, {}
         for item in data_files(data):
             copied = files / item
             copied.parent.mkdir(parents=True, exist_ok=True)
+            modified[item] = (data / item).stat().st_mtime
             if item.endswith(".db"):
-                snapshot(data / item, copied)
+                try:
+                    snapshot(data / item, copied)
+                except sqlite3.Error as error:
+                    raise Refused(f"{item} could not be copied ({error}). No copy was made.") from error
             else:
                 shutil.copyfile(data / item, copied)
             listed[item] = fingerprint(copied)
-        (files / MANIFEST).write_text(json.dumps(dict(note=NOTE, files=listed), indent=1), encoding="utf-8")
+        manifest = dict(note=NOTE, files=listed, modified=modified)
+        (files / MANIFEST).write_text(json.dumps(manifest, indent=1), encoding="utf-8")
         made = files
         if target.suffix.lower() == ".zip":
             made = staging / "copy.zip"
@@ -167,7 +176,8 @@ def restore(copy, data=None, set_aside=False):
     """Put a copy into the data folder. Returns where the old files went, or None."""
     refuse_while_running()
     data, copy = Path(data or serve.DATA).resolve(), Path(copy).resolve()
-    present = [name for name in TOP + SIDE if (data / name).exists()]
+    # The write-ahead log moves first: left without its database, the next start would delete it.
+    present = [name for name in SIDE + TOP if (data / name).exists()]
     occupied = [name for name in present if (data / name).is_file() or any((data / name).iterdir())]
     if occupied and not set_aside:
         raise Refused(f"{data} already holds {', '.join(occupied)}. Nothing was changed.\n"
@@ -196,9 +206,14 @@ def restore(copy, data=None, set_aside=False):
             for name in TOP:
                 if (staging / name).exists():
                     shift(staging / name, data / name)
-        except BaseException:
-            for source, target in reversed(done):
-                move(target, source)
+        except BaseException as error:
+            try:
+                # Stop at the first failure, so an old log never lands beside the new database.
+                for source, target in reversed(done):
+                    move(target, source)
+            except OSError:
+                where = f" The previous files are in {aside}; move them back into {data}." if aside else ""
+                raise Refused("The restore failed and could not be undone. Do not start BeaconDesk." + where) from error
             if aside:
                 aside.rmdir()
             raise

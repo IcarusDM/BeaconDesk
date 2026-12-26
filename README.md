@@ -31,6 +31,7 @@ Not in the copy:
 - Keys. The new PC makes its own `pixel.key`; pair the phone again.
 - The phone app and its signing key. `connect.py` installs `Pixel/BeaconDesk-Receiver.apk`, so copy that file from the old PC. To build updates that install over the app, also move `receiver-debug.jks` from `%LOCALAPPDATA%\BeaconDesk` yourself. Without it the app must be uninstalled first, which loses points still queued on the phone.
 - GPS points still on the phone. Let it sync before you move.
+- `replaced-<time>` folders left by an earlier restore.
 - Anything else you put in the repository's `backups/` folder.
 
 The new PC also needs Python 3.10+ with `aiohttp` and `bleak`.

@@ -67,10 +67,14 @@ sys.modules['aiohttp'] = http
 sys.path.insert(0,str(Path.cwd()))
 SCRATCH = Path.cwd().resolve()
 def in_scratch(name):
+    # The hook cannot see uri=, so a file: name must stay inside under both readings.
     name = os.fsdecode(name)
+    if '%00' in name or chr(0) in name:
+        return False  # SQLite stops reading there
     if name.startswith('file:'):
+        literal = Path(os.path.normpath(os.path.join(os.getcwd(), name)))
         parts = urlsplit(name)
-        if parts.netloc:
+        if parts.netloc or not literal.is_relative_to(SCRATCH):
             return False
         name = url2pathname(parts.path)
     path = Path(name)
