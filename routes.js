@@ -44,8 +44,9 @@ function routeLibrary(){
         plotPlacement()
       }
       while(active && estimates.length<expected){
-        const batch=await request({geometry,anchor,placementRun,after:estimates.at(-1)?.[4]||0})
-        if(!batch.length||geometry!==devices.value||key!==devices.value+'/'+sessions.value)break
+        const rows=estimates
+        const batch=await request({geometry,anchor,placementRun,after:rows.at(-1)?.[4]||0})
+        if(rows!==estimates||!batch.length||geometry!==devices.value||key!==devices.value+'/'+sessions.value)break
         const follow=step.value===step.max
         estimates.push(...batch)
         step.max=estimates.length-1
@@ -134,13 +135,16 @@ function routeLibrary(){
       'Choose a recorded device.'
     await showReading()
   }
-  function changeDevice(){
+  function clearDevice(){
     el("sampleDetail").textContent=""
     el("localReading").textContent=""
     sessions.replaceChildren()
     runs.replaceChildren()
     history=[]
     el('localHistory').hidden=el('sampleHistory').hidden=el('saveReadings').disabled=true
+  }
+  function changeDevice(){
+    clearDevice()
     refresh()
   }
   devices.onchange=changeDevice
@@ -181,8 +185,6 @@ function routeLibrary(){
     complete=false
     el('downloadGeo').disabled=true
     const tail=points.at(-1)?.[0]||0
-    const follow=!points.length||(!playback&&+cursor.value===points.length-1)
-    const current=points[+cursor.value]?.[0]
     const incoming=[]
     async function read(after){
       while(after<until){
@@ -196,11 +198,15 @@ function routeLibrary(){
     }
     if(!await read(tail)||revision!==tripRevision)return
     // A delayed page can land behind the cursor. Rebuild in phone order.
-    if(points.length+incoming.length!==total){
+    const rebuild=points.length+incoming.length!==total
+    if(rebuild){
       incoming.length=0
       if(!await read(0)||revision!==tripRevision)return
-      points=incoming
-    }else points=points.concat(incoming)
+    }
+    // The cursor may have moved while pages were in flight.
+    const follow=!points.length||(!playback&&+cursor.value===points.length-1)
+    const current=points[+cursor.value]?.[0]
+    points=rebuild?incoming:points.concat(incoming)
     complete=points.length===total
     cursor.max=points.length-1
     cursor.value=follow?cursor.max:Math.max(0,points.findIndex(p=>p[0]===current))
@@ -218,7 +224,10 @@ function routeLibrary(){
         const name=data?.known?.[id]||data?.aliases?.[id]||data?.devices?.[id]?.name||data?.wifi?.[id]?.name
         return [id,(name?name+' / ':'')+id+' / '+count.toLocaleString()+' samples / '+stamp(last)]
       })
+      const shown=devices.value
       selectDevices()
+      // Renames can move the name filter to another device without a change event.
+      if(shown!==devices.value)clearDevice()
       placements=info.sessions
       await Promise.all([loadTrip(info.routes),loadHistory().then(loadPlacement)])
     }catch(error){el('archiveStatus').textContent='Archive unavailable / retrying'}
