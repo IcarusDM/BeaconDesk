@@ -14,7 +14,7 @@ Core maintains this queue. Data safety and portability come first, then faithful
 | 4 | Copies that happen without anyone remembering, off this disk. | portable.py, serve.py | A dated verified copy appears on schedule; a failure is visible; nothing is deleted without a rule the owner chose. | Owner picks where and how many |
 | 5 | Held and rejected GPS points can be seen and recovered. Today they sit unreadable on the phone; the PC keeps only the invalid ones, not conflicts. | Pixel/, receiver.py, library.py | Counts are visible and the points can be exported or retried. | Install |
 | 6 | The phone never loses its queue by itself: a damaged outbox.db is kept, not deleted; route recording resumes after Android restarts the service. | Pixel/ | Android evidence for both. | Install |
-| 7 | Replay is complete: late fixes (M2) and live path gaps (M3). | routes.js, signals.js | UI cases in tests/ui/. | none |
+| 7 | Done in BD-04: an appended trip is confirmed complete before export (M2), and live paths are split at gaps (M3). | routes.js, signals.js | UI cases in tests/ui/. | nothing |
 | 8 | Drop the legacy raw-key header now that app 1.7 is installed. | receiver.py | An unsigned request is refused in tests; the phone still shows "PC connected" at the next agreed check. | none to build; Owner for the check |
 | 9 | Keep the server responsive as history grows: history queries off the event loop, more room under the phone body limit, monitor.log rotation while running. | library.py, monitor.py | Synthetic large-history timing; a worst-case batch fits. | none |
 | 10 | A phone view of the dashboard. It has no login, so a forwarded port is open to every app on the phone. | Core: monitor.py, serve.py. Map: dashboard files. | A request without the owner's credential gets nothing. Independent review. | Owner; maybe Install |
@@ -40,6 +40,7 @@ Core maintains this queue. Data safety and portability come first, then faithful
 
 ## Follow-ups
 
+- BD-04: the Claude desktop app keeps a private copy of files newly written under %LOCALAPPDATA% by processes it starts (reported by the Director). The Director starts the keeper from that app, so files it creates there (new imagery tiles, rotating snapshots, a new key) may not be the ones other programs see, and an export run outside the app could miss them. Not checked. Settle this before plan item 2.
 - BD-04: a restore stopped by power loss between moves can leave the old database and its -wal in different folders. Do not start BeaconDesk until they are back together: the log moves first, so it is not deleted, but a database opened without it lacks its latest rows. An export needs about three times its size in free space. A killed export or restore can leave a private `.part` or `.restoring-` folder behind. The copy is not encrypted.
 - BD-04: the phone calls every held point a "GPS conflict", invalid ones too.
 - BD-03: Windows may resolve `adb` from the checkout root first (as connect.py does); an adb call in flight when the keeper dies has nobody enforcing its timeout; a keeper that cannot join its own job inside a job forbidding breakaway would silently never restore the link.
@@ -48,7 +49,6 @@ Core maintains this queue. Data safety and portability come first, then faithful
 - PC Wi-Fi network names are archived with no expiry. Local, but in backups, exports and data copies.
 - History queries group and offset over all of a device's rows on the event loop every 3 seconds.
 - Phone body limit is 24576 bytes against an estimated worst case of 22438. Exceeding it would retry one batch forever.
-- signals.js reads pos.pace, which is no longer sent.
 - monitor.log rotates only when the keeper starts the monitor.
 - connect.py: adb shell swallows piped input, so the phone choice cannot be piped. `am start` can fail with exit 0, so it may report a pairing that did not happen.
 - Hello and upload use separate connections. An app grabbing the port in between would receive one batch, but cannot acknowledge it.

@@ -6,7 +6,7 @@ The prioritised plan is the build plan in [ROADMAP](ROADMAP.md). Earlier rounds 
 
 ## Round BD-04
 
-Base a42d840. Sole Core lease. Usage at planning: 5-hour 0%, weekly 43%. Core wrote A1 and C2-C4 itself in ../bd-work/R4-C1; no Core file locks remain.
+Base a42d840. Sole Core lease. Usage at planning: 5-hour 0%, weekly 43%. Core wrote A1 and C2-C4 itself in ../bd-work/R4-C1; no file locks remain. Next: ROADMAP build plan 2 onward.
 
 | ID | Lead | State | Paths | Acceptance |
 | --- | --- | --- | --- | --- |
@@ -14,8 +14,8 @@ Base a42d840. Sole Core lease. Usage at planning: 5-hour 0%, weekly 43%. Core wr
 | C2 | Core | integrated | portable.py, check.py, tests/test_portable.py, README.md | One verified copy of all PC data while the monitor runs; restore never overwrites; no keys. |
 | C3 | Core | integrated | library.py, tests/test_archive.py | An invalid GPS point is held and kept; the rest of the batch syncs. |
 | C4 | Core | integrated | Pixel/connect.py, tests/test_pixel.py | One Pixel on two wireless entries is listed once. |
-| M2 | Map & Library | doing | routes.js, tests/ui/ | A second late fix is not missed or left out of an export. |
-| M3 | Map & Library | doing | signals.js, tests/ui/ | Live mirrored BLE paths split at gaps. |
+| M2 | Map & Library | integrated | routes.js, tests/ui/ | A second late fix is not missed or left out of an export. |
+| M3 | Map & Library | integrated | signals.js, tests/ui/ | Live mirrored BLE paths split at gaps. |
 
 ## Standing owner decisions
 

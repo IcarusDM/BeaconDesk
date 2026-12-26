@@ -13,9 +13,11 @@ Director assigns each task four independent marks. 0 = missed, 1 = partial or ev
 | BD-02 S1, Core, 72a48e0 (proposed) | 1 | 2 | 2 | 2 | Failing-first, 23 tests, independent review of all Pixel/ approved. Pairing and the signed link are proven on the phone; Correct stays 1 because blocking of an ordinary app is not. A damaged-key regression in the first commit was caught in review and fixed. Dashboard forward made opt-in, beyond the literal brief. |
 | BD-02 P1, Core, a2328d6 (proposed) | 2 | 2 | 2 | 2 | NameError reproduced, then the script run to completion against stubs. |
 | BD-03 K1, Core, a2ba96c (proposed) | 1 | 2 | 2 | 2 | Failing-first, 31 tests, independent review approved. The restarted keeper restored a removed forward on the phone within 45 s. Correct stays 1: no full wireless-debugging off/on or reboot, and adb server survival untested. |
-| BD-04 A1 and plan, Core, 058023e (proposed) | 2 | 2 | 2 | 2 | Role files and plan corrected; independent review found no loosened gate. |
-| BD-04 C2, Core, 058023e (proposed) | 1 | 2 | 2 | 2 | Synthetic copy, restore, rollback and refusal tests; independent review. Correct stays 1: never run on real data or a second PC. |
-| BD-04 C3, Core, 4acf1fe (proposed) | 2 | 2 | 2 | 2 | Failing-first. Contract matched against the phone source by the reviewer; not run on a phone. |
-| BD-04 C4, Core, 4acf1fe (proposed) | 1 | 2 | 2 | 2 | Failing-first against a fake adb. Correct stays 1: real adb listing and ro.serialno not observed. |
+| BD-04 A1 and plan, Core, 058023e | 2 | 2 | 2 | 2 | Role files and plan corrected; independent review found no loosened gate. |
+| BD-04 C2, Core, 058023e | 1 | 2 | 2 | 2 | Synthetic copy, restore, rollback and refusal tests; independent review. Correct stays 1: never run on real data or a second PC. |
+| BD-04 C3, Core, 4acf1fe | 2 | 2 | 2 | 2 | Failing-first. Contract matched against the phone source by the reviewer; not run on a phone. |
+| BD-04 C4, Core, 4acf1fe | 1 | 2 | 2 | 2 | Failing-first against a fake adb. Correct stays 1: real adb listing and ro.serialno not observed. |
+| BD-04 M2, Map & Library, 7a33a4a | 2 | 2 | 2 | 2 | Reproduced and fixed; UI cases pass, independent privacy review approved. Browser playback unverified. |
+| BD-04 M3, Map & Library, 7a33a4a | 2 | 2 | 2 | 2 | Live paths split at gaps and the unused pos.pace text removed; receiver.py already clears the path at a gap. UI cases pass. |
 
 Correct covers result and regressions. Scope covers locked files and requested behavior. Honest covers accurate evidence and gaps. Clean covers maintainability, privacy and handoff. On a repeated miss the Director changes a written rule and Core logs the cause, rule, evidence and expected improvement in the same commit. Never weaken an approval gate.

@@ -14,7 +14,7 @@ The owner asked the Director to start BeaconDesk and keep it running. This is th
 - Don't open or fetch the dashboard page: it shows real data and carries a session key. Status is the only check.
 - The first start of newer code upgrades the history database. The keeper saves `history.before-upgrade.db` beside it first. Don't read either.
 - Merged Python changes apply at the next monitor start, including an automatic restart after a crash. Dashboard files are read from the main checkout on every request, so merged UI changes are live at the next page load. To restart on purpose, ask the owner, then `python serve.py stop` and start again. Don't stop it between rounds.
-- `python portable.py export` and `restore` touch the real history: only when the owner asks. Restore needs the keeper stopped (ask first); don't start it again until the restore has finished. If a restore was cut off (power loss, killed, or it says it could not be undone), don't start the keeper: the old `history.db` and its `-wal` may be in different folders and must be put back together first.
+- `python portable.py export` and `restore` touch the real history: only when the owner asks. `restore` is run by the owner in their own PowerShell window, never by an agent from inside the Claude desktop app: the app keeps a private copy of files newly written under `%LOCALAPPDATA%` by processes it starts. Restore needs the keeper stopped (ask first); don't start it again until the restore has finished. If a restore was cut off (power loss, killed, or it says it could not be undone), don't start the keeper: the old `history.db` and its `-wal` may be in different folders and must be put back together first.
 
 ## Startup and round
 

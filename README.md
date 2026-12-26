@@ -26,6 +26,8 @@ python portable.py restore <copy>      # on the other PC
 
 The copy is **private** and not encrypted: history with locations and device names, settings including the ntfy alert topic, the saved database snapshots, saved imagery and the vendor list. Export works while the monitor runs. Restore needs it stopped (`python serve.py stop`, and close any monitor window). Restore refuses if history is already there; add `--set-aside` to keep the old files in a `replaced-<time>` folder. If a restore is cut off, do not start BeaconDesk until `history.db` and `history.db-wal` from that folder are back together.
 
+Run `restore` yourself, in your own PowerShell window, not through an agent in the Claude desktop app: the app keeps a private copy of files newly written under `%LOCALAPPDATA%` by processes it starts, so a restore run from inside it may not reach your real data folder.
+
 Not in the copy:
 
 - Keys. The new PC makes its own `pixel.key`; pair the phone again.
