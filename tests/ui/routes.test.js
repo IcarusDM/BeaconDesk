@@ -43,6 +43,7 @@ function element(id,ops){
 function archive(db){
   const page=2
   return payload=>{
+    if(payload.savedTiles)return []
     if(payload.library)return {
       routes:Object.entries(db.trips).map(([id,rows])=>
         [id,'synthetic',rows[0][1],rows.at(-1)[1],rows.length,Math.max(...rows.map(r=>r[0]))]),
@@ -68,12 +69,13 @@ function archive(db){
 }
 
 async function start(db,known={}){
-  const nodes={}, ops=[], log=[], downloads=[], holds=[]
+  const nodes={}, ops=[], log=[], downloads=[], holds=[], tiles=[]
   const el=id=>nodes[id]||(nodes[id]=element(id,ops))
   const answer=archive(db)
   let timer, painter
   const context={
     el,data:{known},stamp:t=>'t'+t,token:'synthetic',
+    fetch:(url,options)=>{tiles.push(JSON.parse(options.body));return Promise.reject(Error('offline'))},
     request(payload){
       const sent=copy(payload)
       log.push(sent)
@@ -100,7 +102,7 @@ async function start(db,known={}){
   context.routeView('routes')
   await flush()
   return {
-    el,ops,log,downloads,
+    el,ops,log,downloads,tiles,
     hold(match){
       let release
       const h={match,gate:new Promise(done=>release=done)}
@@ -309,6 +311,17 @@ const tests={
     await flush()
     app.el('downloadGeo').onclick()
     assert.deepEqual(app.downloads.map(d=>[d.name,seqs(d.value)]),[['tripB.geojson',[1,2,3]]])
+  },
+  async 'route map tiles are requested only while imagery is loaded'(){
+    const app=await start(world())
+    await app.choose('routeList','tripA')
+    app.paint()
+    assert.equal(app.tiles.length,0)
+    app.el('aerial').onclick();app.paint();await flush()
+    const loaded=app.tiles.length
+    assert(loaded>0&&app.log.some(p=>p.savedTiles))
+    app.el('aerial').onclick();app.paint();await flush()
+    assert.equal(app.tiles.length,loaded)
   },
   async 'both mirrored BLE paths are drawn and split at gaps'(){
     const db=world()

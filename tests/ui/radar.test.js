@@ -74,7 +74,8 @@ function app({reply=radar(),stored={},server}={}){
     async tick(){for(const t of [...timers.values()])t.f();await flush();api.paint()},
     async click(dataset){
       const target={dataset,closest:()=>target}
-      el('radarView').onclick({target})
+      api.stopped=false
+      el('radarView').onclick({target,stopPropagation(){api.stopped=true}})
       await flush();api.paint()
     },
     async tap(x,y){
@@ -297,6 +298,67 @@ const tests={
     await flush()
     release();await flush()
     assert.match(api.el('homeState').textContent,/40\.00000/)
+  },
+  async 'a late browser location never replaces a newer choice or a closed view'(){
+    const located={coords:{latitude:45,longitude:-90,accuracy:20}}
+    const newer={
+      async typed(api){
+        api.el('homeLat').value='40';api.el('homeLon').value='-100'
+        api.el('homeForm').onsubmit({preventDefault(){}})
+      },
+      async cleared(api){api.el('homeClear').onclick()},
+      async left(api){api.context.radarView('live')}
+    }
+    for(const [name,act] of Object.entries(newer)){
+      const api=app()
+      await api.open()
+      api.el('homeLocate').onclick()
+      await act(api);await flush()
+      api.geo[0].ok(located);await flush()
+      assert(!api.log.some(p=>p.setHome?.lat===45),'late location saved after home was '+name)
+    }
+  },
+  async 'an older home reply cannot replace a newer one'(){
+    const release=[]
+    const api=app({server:p=>'setHome' in p?new Promise(done=>release.push(()=>done({home:p.setHome}))):undefined})
+    await api.open()
+    for(const lat of ['41','42']){
+      api.el('homeLat').value=lat;api.el('homeLon').value='-100'
+      api.el('homeForm').onsubmit({preventDefault(){}})
+    }
+    release[1]();await flush()
+    release[0]();await flush()
+    assert.match(api.el('homeState').textContent,/42\.00000/)
+  },
+  async 'radar buttons do not reach the dashboard click handler'(){
+    const api=app({reply:radar({areas:[area('a')]})})
+    await api.open()
+    for(const dataset of [{radarKey:'ble/a'},{radarKind:'ble'},{radarPage:'placed:1'}]){
+      await api.click(dataset)
+      assert(api.stopped,'click was passed on after its button was rebuilt')
+    }
+  },
+  async 'a tiny radius is never shown as a pinpoint'(){
+    const api=app({reply:radar({areas:[area('a',{radiusM:.2})]})})
+    await api.open()
+    await api.tap(W/2,H/2)
+    assert(api.arcs().some(a=>a.full&&Math.abs(a.r-pixels(api,10,40))<1e-6))
+    assert(text(api).some(t=>t.includes('±10 m')))
+    assert(!api.el('sweepDetails').innerHTML.includes(' 0 m'))
+  },
+  async 'only the main button moves home, and an empty map lets the page scroll'(){
+    const api=app()
+    await api.open()
+    api.el('sweepAerial').onclick();api.paint()
+    api.el('sweepAdjust').onclick()
+    const at={pointerId:1,button:2,clientX:10,clientY:10}
+    api.el('sweepCanvas').onpointerdown(at);api.el('sweepCanvas').onpointerup(at);await flush()
+    assert(!api.log.some(p=>'setHome' in p))
+    const empty=app({reply:radar({home:null})})
+    await empty.open()
+    let blocked=false
+    empty.el('sweepCanvas').onwheel({deltaY:1,clientX:0,clientY:0,preventDefault(){blocked=true}})
+    assert.equal(blocked,false)
   },
   async 'selecting a circle on the map shows its details'(){
     const api=app({reply:radar({areas:[area('a',{radiusM:60})]})})

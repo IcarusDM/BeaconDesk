@@ -127,6 +127,8 @@ function radarView(tab){
 function radarScreen(){
   const canvas=el('sweepCanvas'), stored='beacondesk.radarImagery'
   let active=false, busy=false, timer, frame, revision=0, skip=0
+  // The newest home choice wins over slower location answers and server replies.
+  let choice=0, saving=0
   let home=null, items=[], generated=0, loaded=false, selected='', view=null
   let imagery=false, adjusting=false, liveOnly=true, owner=0, query=''
   const hidden=new Set(), pages={placed:0,unplaced:0}
@@ -153,7 +155,7 @@ function radarScreen(){
   function normal(row,placed){
     const located=placed&&place(row)&&number(row.radiusM)&&row.radiusM>0
     return {key:clean(row.kind,40)+'/'+clean(row.id,120),id:String(row.id),kind:kindOf(row.kind),rawKind:clean(row.kind,30),
-      label:clean(row.label)||'Unnamed',placed:located,lat:row.lat,lon:row.lon,radius:row.radiusM,samples:row.samples,
+      label:clean(row.label)||'Unnamed',placed:located,lat:row.lat,lon:row.lon,radius:located?Math.max(10,row.radiusM):null,samples:row.samples,
       rssi:number(row.rssi)?row.rssi:null,lastSeen:row.lastSeen,own:mine(row),
       live:typeof row.live==='boolean'?row.live:!number(row.lastSeen)||generated-row.lastSeen<=120,
       reason:clean(row.reason||(placed&&!located?'No usable position':''),160)}
@@ -295,9 +297,10 @@ function radarScreen(){
     const node=el(id)
     if(node.innerHTML===value)return
     // Rebuilding a list must not throw keyboard focus back to the top of the page.
-    const held=document.activeElement?.dataset?.radarKey
+    const mark=button=>button?.dataset?.radarKey??button?.dataset?.radarKind??button?.dataset?.radarPage
+    const held=node.contains?.(document.activeElement)?mark(document.activeElement):null
     node.innerHTML=value
-    if(held!=null)for(const button of node.querySelectorAll('[data-radar-key]'))if(button.dataset.radarKey===held)button.focus()
+    if(held!=null)for(const button of node.querySelectorAll('button'))if(mark(button)===held)button.focus()
   }
   function list(name,id,rows){
     const order=row=>RADAR_KINDS.indexOf(kindRow(row.kind))
@@ -321,7 +324,7 @@ function radarScreen(){
     if(!row)return '<p>Select an area or a list entry.</p>'
     const fields=[['Source',kindRow(row.kind)[1]+(row.kind==='other'&&row.rawKind?' ('+row.rawKind+')':'')],
       ['Status',row.live?'Live':'Not live'],['Ownership',row.own?'Marked mine':'Not marked mine'],['Last seen',seen(row.lastSeen)]]
-    if(row.placed)fields.push(['Estimated area','Within about '+metres(row.radius)+' of the circle centre'],['Readings used',row.samples??'Unknown'])
+    if(row.placed)fields.push(['Estimated area','About ±'+metres(row.radius)+' around the circle centre'],['Readings used',row.samples??'Unknown'])
     else fields.push(['Signal',row.rssi!=null?row.rssi+' dBm · '+RADAR_BANDS[bandOf(row.rssi)][0]:'No signal reading'],['Why unplaced',row.reason||'Not enough to estimate a position'])
     return '<h3>'+esc(row.label)+'</h3><dl>'+fields.map(([a,b])=>'<dt>'+esc(a)+'</dt><dd>'+esc(b)+'</dd>').join('')+'</dl><p>'+
       (row.placed?'This circle is an estimate from signal readings, not an exact position.':
@@ -345,16 +348,21 @@ function radarScreen(){
 
   async function saveHome(next,note='',keepView=false){
     revision++
+    choice++
+    const mine=++saving
     el('homeMessage').textContent='Saving…'
     try{
       const reply=await request({setHome:next})
+      if(mine!==saving)return
       if(next?!place(reply?.home):reply?.home!==null)throw Error('Not saved')
       revision++
       home=next?{lat:reply.home.lat,lon:reply.home.lon}:null
       if(!keepView)view=null
       el('homeMessage').textContent=(next?'Home saved. ':'Home cleared. ')+note
       update()
-    }catch(error){el('homeMessage').textContent='Home was not saved. This server may need a restart, or be offline.'}
+    }catch(error){
+      if(mine===saving)el('homeMessage').textContent='Home was not saved. This server may need a restart, or be offline.'
+    }
   }
   function setAdjust(on){
     adjusting=on
@@ -394,15 +402,19 @@ function radarScreen(){
   el('homeLocate').onclick=()=>{
     if(!navigator.geolocation){el('homeMessage').textContent='This browser cannot provide a location.';return}
     el('homeMessage').textContent='Asking the browser for this PC\'s location…'
+    const asked=++choice
     navigator.geolocation.getCurrentPosition(({coords})=>{
+      if(asked!==choice||!active)return
       const next={lat:coords.latitude,lon:coords.longitude}
       if(!place(next)){el('homeMessage').textContent='The browser returned no usable location.';return}
       saveHome(next,'The browser reports ±'+metres(coords.accuracy)+'. Move it on the map if it is off.')
-    },()=>{el('homeMessage').textContent='Location was not shared. Enter it by hand.'},{enableHighAccuracy:true,timeout:15000,maximumAge:0})
+    },()=>{if(asked===choice)el('homeMessage').textContent='Location was not shared. Enter it by hand.'},{enableHighAccuracy:true,timeout:15000,maximumAge:0})
   }
   el('radarView').onclick=event=>{
     const target=event.target.closest('[data-radar-key],[data-radar-kind],[data-radar-page]')
     if(!target)return
+    // The buttons are rebuilt below, so the dashboard's click handler must not see this one.
+    event.stopPropagation()
     const {radarKey,radarKind,radarPage}=target.dataset
     if(radarKind!=null){
       if(!hidden.delete(radarKind))hidden.add(radarKind)
@@ -449,6 +461,7 @@ function radarScreen(){
     update()
   }
   canvas.onpointerdown=event=>{
+    if(event.button>0)return
     canvas.setPointerCapture(event.pointerId)
     if(!pointers.size)moved=false
     const point=at(event)
@@ -475,6 +488,7 @@ function radarScreen(){
   }
   canvas.onpointercancel=event=>{pointers.delete(event.pointerId)}
   canvas.onwheel=event=>{
+    if(!view)return
     event.preventDefault()
     zoom(event.deltaY<0?1.25:.8,...at(event))
   }
