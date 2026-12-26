@@ -1,4 +1,5 @@
 """Vendor, host name and device-kind hints, using made-up addresses and names."""
+import http.client
 import sys
 import tempfile
 import types
@@ -57,7 +58,9 @@ class RegistryTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         for patcher in (patch.dict(identity.prefixes, clear=True),
-                        patch.object(identity, "registry", "Loading vendor list")):
+                        patch.object(identity, "registry", "Loading vendor list"),
+                        # The made-up list is tiny; the real floor is far higher.
+                        patch.object(identity, "MINIMUM_ENTRIES", 5, create=True)):
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -94,11 +97,57 @@ class RegistryTests(unittest.TestCase):
                 self.assertEqual(identity.registry, "Vendor list unavailable")
                 self.assertEqual(identity.prefixes, {})
 
-    def test_damaged_local_copy_adds_nothing(self):
-        (self.root / "manuf").write_bytes(b"00:00:5E\tDoc\n00:00:6F:00/xx\tBad\n")
-        self.load()
-        self.assertEqual(identity.registry, "Vendor list unavailable")
-        self.assertEqual(identity.prefixes, {})
+    def test_one_odd_line_does_not_discard_the_list(self):
+        data = MANUF + b"00:00:6F:00/xx\tBad\n"
+        (self.root / "manuf").write_bytes(data)
+        self.load(side_effect=AssertionError("no download")).assert_not_called()
+        self.assertIn("local copy", identity.registry)
+        self.assertEqual(identity.vendor("00:00:5e:20:53:0a"), "Made-up 24 bit")
+        self.assertEqual(identity.vendor("00:00:6f:00:53:0a"), "OnlyShort")
+
+    def test_truncated_download_is_not_saved(self):
+        for name, data in (("inside a line", MANUF[:-3]),
+                           ("between lines", MANUF[:MANUF.index(b"00:00:6F")])):
+            with self.subTest(name):
+                self.load(return_value=Reply(data))
+                self.assertFalse((self.root / "manuf").exists())
+                self.assertEqual(identity.registry, "Vendor list unavailable")
+                self.assertEqual(identity.prefixes, {})
+
+    def test_truncated_local_copy_is_fetched_again(self):
+        for name, data in (("inside a line", MANUF[:-3]),
+                           ("between lines", MANUF[:MANUF.index(b"00:00:6F")]),
+                           ("empty", b"")):
+            with self.subTest(name):
+                (self.root / "manuf").write_bytes(data)
+                self.load(return_value=Reply(MANUF)).assert_called_once()
+                self.assertEqual((self.root / "manuf").read_bytes(), MANUF)
+                self.assertEqual(identity.vendor("00:00:6f:00:53:0a"), "OnlyShort")
+
+    def test_truncated_local_copy_is_still_used_when_fetching_fails(self):
+        data = MANUF[:MANUF.index(b"OnlyShort") + 4]
+        for name, kwargs in (("offline", dict(side_effect=OSError("made up"))),
+                             ("cut download", dict(return_value=Reply(MANUF[:40])))):
+            with self.subTest(name):
+                (self.root / "manuf").write_bytes(data)
+                self.load(**kwargs)
+                self.assertEqual((self.root / "manuf").read_bytes(), data)
+                self.assertIn("incomplete", identity.registry)
+                self.assertEqual(identity.vendor("00:00:5e:20:53:0a"), "Made-up 24 bit")
+                # The cut last line is not trusted.
+                self.assertEqual(identity.vendor("00:00:6f:00:53:0a"), "No registered prefix match")
+
+    def test_cut_connection_is_handled(self):
+        class Cut(Reply):
+            def read(self):
+                raise http.client.IncompleteRead(self.data)
+
+        for name, kwargs in (("while reading", dict(return_value=Cut(MANUF[:40]))),
+                             ("bad reply", dict(side_effect=http.client.BadStatusLine("made up")))):
+            with self.subTest(name):
+                self.load(**kwargs)
+                self.assertFalse((self.root / "manuf").exists())
+                self.assertEqual(identity.registry, "Vendor list unavailable")
 
     def test_addresses_that_are_not_looked_up(self):
         for bad in ("", "00005", "0000500", "00:00:5e:00:53", "00:00:5e:00:53:0a:0b", "zz:00:5e"):
