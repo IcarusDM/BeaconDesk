@@ -243,6 +243,26 @@ const tests={
     assert.equal(app.downloads.at(-1).value.device,'dev-b')
     assert.deepEqual(app.downloads.at(-1).value.rows.map(r=>r.seq),[4,6,8])
   },
+  async 'delayed history for device A is not applied after selecting B'(){
+    const app=await start(world())
+    const slowA=app.hold(p=>p.historyFor==='dev-a')
+    app.tick()
+    await flush()
+    assert(slowA.taken)
+    await app.choose('recordedDevice','dev-b')
+    const slowB=app.hold(p=>p.historyFor==='dev-b')
+    slowA.release()
+    await flush()
+    assert(slowB.taken)
+    assert.equal(app.el('saveReadings').disabled,true)
+    app.log.length=0
+    await app.el('saveReadings').onclick()
+    assert.equal(app.log.length,0,'export used the previous device history')
+    slowB.release()
+    await flush()
+    await app.el('saveReadings').onclick()
+    assert.deepEqual(app.downloads.at(-1).value.rows.map(r=>r.seq),[4,6,8])
+  },
   async 'both mirrored BLE paths are drawn and split at gaps'(){
     const db=world()
     db.sessions=[['dev-a',100,3,'run-one']]
