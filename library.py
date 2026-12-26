@@ -32,6 +32,15 @@ def tile_url(z,x,y):
     return f"https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 
 
+def imagery_allowed(headers, dashboard):
+    """Refuse other web pages, which could learn which tiles are saved or force downloads."""
+    site = headers.get("Sec-Fetch-Site")
+    if site is not None:
+        return site in ("same-origin", "none")
+    # Older browsers: a page can strip its own referrer, but cannot send ours.
+    return headers.get("Referer", "").startswith(dashboard)
+
+
 class Library:
     def __init__(self, db, root):
         self.tiles = root/"imagery"
