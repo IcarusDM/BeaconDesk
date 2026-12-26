@@ -14,7 +14,11 @@ def main():
         env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR") if k in os.environ}
         for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR"):
             env[key] = scratch
-        for source in [root / "library.py", *sorted((root / "tests").rglob("test_*.py"))]:
+        # Tests read these as synthetic subjects. monitor.py is read as text, never imported.
+        subjects = [root / n for n in ("library.py", "receiver.py", "monitor.py")]
+        subjects += [root / "Pixel" / n for n in ("connect.py", "AndroidManifest.xml", "Build.ps1")]
+        subjects += sorted((root / "Pixel").glob("*.java"))
+        for source in [*subjects, *sorted((root / "tests").rglob("test_*.py"))]:
             if source.is_symlink() or not source.resolve().is_relative_to(root):
                 raise SystemExit("Unsafe fixture path")
             dest = work / source.relative_to(root)

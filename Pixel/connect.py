@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import ipaddress
+import re
 import shutil
 import subprocess
 import sys
@@ -112,9 +113,12 @@ def connect():
     print("Installing the signed BeaconDesk receiver on",model)
     print(run("install","-r",str(folder/"BeaconDesk-Receiver.apk")))
     run("reverse","tcp:18770","tcp:18770")
-    run("reverse","tcp:18769","tcp:18769")
-    print("Phone dashboard: "+url+"#live (while paired and connected)")
-    run("shell","am","start","-n",package+"/.ReceiverActivity","--es","sessionKey",key)
+    # Every app on the phone can reach a forwarded port, and the dashboard page carries its own key.
+    if "--phone-dashboard" in sys.argv:
+        run("reverse","tcp:18769","tcp:18769")
+        print("Phone dashboard: "+url+"#live (while paired and connected)")
+    # PairActivity accepts the key only from holders of android.permission.DUMP, such as adb's shell.
+    run("shell","am","start","-n",package+"/.PairActivity","--es","sessionKey",key)
     print("Tap Start receiver on the Pixel and grant Nearby devices and precise Location.")
     print("The receiver can run in the background. Stop it from its notification.")
     import webbrowser

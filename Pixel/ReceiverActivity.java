@@ -91,20 +91,13 @@ public class ReceiverActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
         setContentView(scroll);
-        configure(getIntent());
+        configure();
     }
 
     @Override protected void onResume(){
         super.onResume();
         ui.removeCallbacks(refreshRadio);
         refreshRadio.run();
-        Intent launch=getIntent();
-        String paired=launch.getStringExtra("restoreReceiver");
-        if(!secret.isEmpty() && secret.equals(paired)){
-            launch.removeExtra("restoreReceiver");
-            if(launch.getBooleanExtra("wifiActive",false))enableRadio(false);
-            if(launch.getBooleanExtra("pcActive",false))start();
-        }
     }
 
     private void enableRadio(boolean test){
@@ -139,13 +132,11 @@ public class ReceiverActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        configure(intent);
+        configure();
     }
 
-    private void configure(Intent intent) {
-        String value = intent.getStringExtra("sessionKey");
-        if (value != null && value.matches("[a-f0-9]{48}"))
-            getSharedPreferences("local",0).edit().putString("sessionKey",value).apply();
+    // This screen is open to every app, so it takes no data from whoever started it.
+    private void configure() {
         secret = getSharedPreferences("local",0).getString("sessionKey","");
         button.setText("Start Bluetooth receiver");
         state.setText(secret.isEmpty()?"Run Connect Pixel on the PC to pair.":"PC link configured. Enable Bluetooth and Location before starting.");

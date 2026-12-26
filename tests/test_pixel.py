@@ -1,0 +1,192 @@
+"""Synthetic pairing and link tests. No device, adb, network or real key.
+
+Android behaviour is not run here. The manifest and Java cases read source text,
+so they cannot show what a phone enforces.
+"""
+import hashlib
+import hmac
+import importlib.util
+import io
+import json
+import re
+import tempfile
+import types
+import unittest
+import xml.etree.ElementTree as ET
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import receiver
+
+ROOT = Path(__file__).resolve().parents[1]
+PIXEL = ROOT / "Pixel"
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+KEY = "0123456789abcdef" * 3
+NONCE = "a1" * 16
+
+
+def code(name):
+    return re.sub(r"(?<!:)//[^\n]*|/\*.*?\*/", "", (PIXEL / name).read_text(encoding="utf-8"), flags=re.S)
+
+
+class Pairing(unittest.TestCase):
+    def run_connect(self, *argv):
+        spec = importlib.util.spec_from_file_location("pixel_connect", PIXEL / "connect.py")
+        connect = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(connect)
+        calls = []
+
+        def android(*args, serial=None, timeout=45):
+            calls.append(args)
+            return "35" if "ro.build.version.sdk" in args else ""
+
+        with tempfile.TemporaryDirectory() as local:
+            (Path(local) / "BeaconDesk").mkdir()
+            (Path(local) / "BeaconDesk" / "pixel.key").write_text(KEY)
+            browser = types.SimpleNamespace(open=lambda url: None)
+            with patch.object(connect, "android", android), \
+                 patch.object(connect, "phones", lambda: [("synthetic", "Pixel")]), \
+                 patch.object(connect, "urlopen", lambda *a, **k: io.BytesIO()), \
+                 patch.object(connect.sys, "argv", ["connect.py", *argv]), \
+                 patch.dict(connect.os.environ, {"LOCALAPPDATA": local}), \
+                 patch.dict("sys.modules", {"webbrowser": browser}), \
+                 redirect_stdout(io.StringIO()):
+                connect.connect()
+        return calls
+
+    def test_script_pairs_through_the_guarded_component(self):
+        self.assertEqual(("shell", "am", "start", "-n", "local.beacondesk.receiver/.PairActivity",
+                          "--es", "sessionKey", KEY), self.run_connect()[-1])
+
+    def test_phone_dashboard_is_forwarded_only_on_request(self):
+        dashboard = ("reverse", "tcp:18769", "tcp:18769")
+        self.assertNotIn(dashboard, self.run_connect())
+        self.assertIn(dashboard, self.run_connect("--phone-dashboard"))
+
+
+class Components(unittest.TestCase):
+    def test_only_launcher_and_shell_guarded_pairing_are_exported(self):
+        app = ET.parse(PIXEL / "AndroidManifest.xml").getroot().find("application")
+        exported = {}
+        for part in app:
+            self.assertIn(part.get(ANDROID + "exported"), ("true", "false"))
+            if part.get(ANDROID + "exported") == "true":
+                exported[part.get(ANDROID + "name")] = (
+                    part.get(ANDROID + "permission"),
+                    [n.get(ANDROID + "name") for f in part.findall("intent-filter") for n in f])
+        self.assertEqual({
+            ".ReceiverActivity": (None, ["android.intent.action.MAIN", "android.intent.category.LAUNCHER"]),
+            ".PairActivity": ("android.permission.DUMP", []),
+        }, exported)
+
+    def test_launcher_activity_takes_nothing_from_its_caller(self):
+        source = code("ReceiverActivity.java")
+        for call in ("getIntent", "Extra(", "getExtras", "getData", "getAction", "putString"):
+            self.assertNotIn(call, source)
+
+    def test_only_the_guarded_component_stores_the_key(self):
+        writers = [p.name for p in PIXEL.glob("*.java") if 'putString("sessionKey"' in code(p.name)]
+        self.assertEqual(["PairActivity.java"], writers)
+
+    def test_build_compiles_every_source(self):
+        build = (PIXEL / "Build.ps1").read_text(encoding="utf-8")
+        for source in PIXEL.glob("*.java"):
+            self.assertIn("\\" + source.name + '"', build)
+
+
+def mac(*parts):
+    return hmac.new(KEY.encode(), b"\n".join(parts), hashlib.sha256).hexdigest()
+
+
+class Response:
+    def __init__(self, body=b"", headers=None, content_type=None):
+        self.body, self.headers = body, headers or {}
+
+
+class Forbidden(Exception):
+    pass
+
+
+class Request:
+    def __init__(self, body=b"", **headers):
+        self.body = body
+        self.headers = {k.replace("_", "-"): v for k, v in headers.items()}
+
+    async def read(self):
+        return self.body
+
+    async def json(self):
+        return json.loads(self.body)
+
+
+def finish(coroutine):
+    """Run a coroutine that never suspends. An event loop would open a socket."""
+    try:
+        coroutine.send(None)
+    except StopIteration as done:
+        return done.value
+    raise AssertionError("Unexpected suspension")
+
+
+class Link(unittest.TestCase):
+    def setUp(self):
+        self.batches = []
+        self.pixel = receiver.Receiver(KEY)
+        self.pixel.library = types.SimpleNamespace(
+            ingest=lambda points, conflicts=None: self.batches.append(points) or 7)
+        web = types.SimpleNamespace(
+            Response=Response, HTTPForbidden=Forbidden,
+            json_response=lambda data, headers=None: Response(json.dumps(data).encode(), headers))
+        patcher = patch.object(receiver, "web", web)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.body = json.dumps({"points": [], "holdConflicts": True}).encode()
+
+    def signed(self, body, nonce=NONCE):
+        return Request(body, X_Nonce=nonce, X_Auth=mac(b"phone", nonce.encode(), body))
+
+    def test_pc_proves_the_key_before_the_phone_sends_anything(self):
+        reply = finish(self.pixel.hello(Request(X_Nonce=NONCE)))
+        self.assertEqual(mac(b"hello", NONCE.encode()), reply.headers["X-Proof"])
+        with self.assertRaises(Forbidden):
+            finish(self.pixel.hello(Request(X_Nonce="hello")))
+
+    def test_signed_upload_gets_a_signed_reply(self):
+        reply = finish(self.pixel.phone(self.signed(self.body)))
+        self.assertEqual(7, json.loads(reply.body)["ack"])
+        self.assertEqual(mac(b"reply", NONCE.encode(), reply.body), reply.headers["X-Proof"])
+
+    def test_wrong_proof_is_refused_without_ingest(self):
+        changed = self.signed(self.body)
+        changed.body = self.body + b" "
+        for request in (changed, Request(self.body), Request(self.body, X_Receiver="f" * 48),
+                        Request(self.body, X_Nonce=NONCE, X_Auth="\u00e9")):
+            with self.assertRaises(Forbidden):
+                finish(self.pixel.phone(request))
+        self.assertEqual([], self.batches)
+
+    def test_damaged_pc_key_lets_nobody_in(self):
+        for damaged in ("", KEY[:4]):
+            self.pixel.secret = damaged
+            for request in (Request(self.body), Request(self.body, X_Receiver=damaged)):
+                with self.assertRaises(Forbidden):
+                    finish(self.pixel.phone(request))
+            with self.assertRaises(Forbidden):
+                finish(self.pixel.hello(Request(X_Nonce=NONCE)))
+        self.assertEqual([], self.batches)
+
+    def test_installed_phone_build_still_connects(self):
+        reply = finish(self.pixel.phone(Request(self.body, X_Receiver=KEY)))
+        self.assertEqual(7, json.loads(reply.body)["ack"])
+
+    def test_phone_verifies_before_sending_and_before_deleting(self):
+        source = code("RangingService.java")
+        self.assertNotIn("X-Receiver", source)
+        exchange = source[source.index("private void exchange("):]
+        order = ['LinkAuth.sign(secret,"hello"', "pending()", 'LinkAuth.sign(secret,"phone"',
+                 'LinkAuth.sign(secret,"reply"', "acknowledge("]
+        places = [exchange.index(step) for step in order]
+        self.assertEqual(sorted(places), places)
+        monitor = (ROOT / "monitor.py").read_text(encoding="utf-8")
+        self.assertIn('add_get("/hello",pixel.hello)', monitor)

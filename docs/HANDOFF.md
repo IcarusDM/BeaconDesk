@@ -1,13 +1,22 @@
 # Handoff to the next Director
 
-The project lives at LemonSPY/BeaconDesk on main. Start at this repository root. The initial four project revisions were copied as source-only commits. Original IDs in the bootstrap log refer to the old repository. Use git log for local SHAs. No merge into the old repository is planned. The Android package needs a local build with the original signing identity.
+The project lives at LemonSPY/BeaconDesk on main. Start at this repository root. Original IDs in the bootstrap log refer to the old repository. Use git log for local SHAs.
 
-BD-01 is integrated. Base 3e07295, combined code tree 3defdc8, with the record commit on top. C1 is 1f3eb75 and M1 is 46a25fc. No file locks, pending reviews or unanswered Director questions. Worktrees ../bd-work/R1-C1, R1-M1 and R1-int remain on integrated branches and hold nothing outstanding. Builder outputs sit in ../bd-scratch, outside Git.
+BD-02 is integrated: a2328d6 and 72a48e0 on base e82803d, plus this record. No file locks or pending reviews. Worktrees ../bd-work/R1-C1, R1-M1, R1-int and R2-P1 are on integrated branches and hold nothing outstanding.
 
-First next action: read the release blockers and backlog in docs/ROADMAP.md, then decide whether to start the proposed BD-02 in docs/NEXT.md. Use the single check in CLAUDE.md after inspecting its source.
+Server: an outside old monitor was running when the keeper first started. It stopped on its own about 03:00 and the keeper started this repository's monitor. The owner approved the switch. No database upgrade ran. A hash-checked copy without key files is in backups/pre-switch-2026-12-26/.
 
-Evidence: `python -I -S -B check.py` passed on the combined tree (11 archive tests, 8 UI cases). The earlier archive cases have retroactive, partial pre-fix evidence only, not failing-first; see LOG. Independent review now covers 26cb0fb..54ac0f8, serve.py, check.py and this round's changes. 65e609e and 26cb0fb as whole diffs and several older files remain unreviewed and open for the release gate.
+First next action: the Director updates the phone, after the owner's yes. Order matters.
 
-Remaining evidence includes Windows startup, migration on a private local copy, Android compilation with the existing local signing environment, offline replay, device reconnection and actual browser playback. These require separate local authorization where applicable. Do not use connect.py for verification. The remote issue search was unavailable. No owner approval for deployment or device operations.
+1. Restart the monitor so it loads the new receiver.py: `python serve.py stop`, then `python serve.py` in the background, then `python serve.py status`. The new app cannot sync with a monitor started before this merge; it keeps its points and shows "PC not verified".
+2. On the phone, stop the receiver.
+3. Confirm the existing signing key is present, without reading it: `Test-Path "$env:LOCALAPPDATA\BeaconDesk\receiver-debug.jks"`. If False, stop: Build.ps1 would create a new one.
+4. From the main checkout, in PowerShell: `.\Pixel\Build.ps1`.
+5. With the Pixel connected and authorized: `python Pixel\connect.py` (USB) or `"Wireless Pixel.cmd"`. It installs over the old app, forwards port 18770 and pairs with the same key. It also opens the dashboard in the browser.
+6. If install reports a signature mismatch, stop. Never uninstall: that erases the queued points and key.
+7. Clear an old dashboard forward with `adb reverse --remove tcp:18769` (an error that none exists is fine; adb may be at `$env:USERPROFILE\Downloads\platform-tools\adb.exe`).
+8. On the phone, tap Start Bluetooth receiver. Expect "PC connected".
 
-2026-12-26: the Director runs `serve.py` (DIRECTOR.md). A monitor that predates this checkout was still running; the keeper watches it and takes over only if it stops. Until then this repository's Python and dashboard files are not what is being served.
+Not proven: no device was used. See ROADMAP.md for what source tests cannot show and for the optional key rotation.
+
+Evidence: `python -I -S -B check.py` passed (23 Python tests, 8 UI cases). Java compiled and the manifest linked in scratch only; a JVM client and the real aiohttp receiver completed the signed exchange on a random loopback port with a made-up key.

@@ -1,5 +1,8 @@
 """Loopback-only Pixel receiver and two-radio measurement sessions."""
+import hashlib
+import hmac
 import json
+import re
 import secrets
 import math
 import statistics
@@ -56,10 +59,34 @@ class Receiver:
         if not series or now-series[-1][0]>=0.45:
             series.append((now,level))
 
-    async def phone(self, request):
-        if request.headers.get("X-Receiver") != self.secret:
+    def proof(self, *parts):
+        return hmac.new(self.secret.encode(),b"\n".join(parts),hashlib.sha256).hexdigest()
+
+    def nonce(self, request):
+        # A damaged key file must not become a guessable or empty key.
+        if not re.fullmatch("[a-f0-9]{48}",self.secret):
             raise web.HTTPForbidden()
-        p = await request.json()
+        value=request.headers.get("X-Nonce","")
+        return value.encode() if re.fullmatch("[a-f0-9]{32}",value) else None
+
+    async def hello(self, request):
+        # The phone checks this before it sends anything.
+        nonce=self.nonce(request)
+        if not nonce:
+            raise web.HTTPForbidden()
+        return web.Response(headers={"X-Proof":self.proof(b"hello",nonce),"Cache-Control":"no-store"})
+
+    async def phone(self, request):
+        nonce=self.nonce(request)
+        body=await request.read()
+        if nonce:
+            expected,given=self.proof(b"phone",nonce,body),request.headers.get("X-Auth","")
+        else:
+            # Phone builds up to 1.6 send the key itself. Remove once none are installed.
+            expected,given=self.secret,request.headers.get("X-Receiver","")
+        if not hmac.compare_digest(expected.encode(),given.encode("utf-8","replace")):
+            raise web.HTTPForbidden()
+        p = json.loads(body)
         conflicts=[] if p.get("holdConflicts") is True else None
         ack=self.library.ingest(p.get("points",[]),conflicts=conflicts)
         if self.radios and isinstance(p.get("radio"),dict):
@@ -80,8 +107,11 @@ class Receiver:
                                        source="Pixel BLE",signal=value,selection=self.selection,
                                        elapsedNanos=tick,received=time.time()):
                     self.reading("phone",value)
-        return web.json_response(dict(ack=ack,held=conflicts or [],session=self.session,mac=self.address),
-                                 headers={"Cache-Control":"no-store"})
+        reply=json.dumps(dict(ack=ack,held=conflicts or [],session=self.session,mac=self.address)).encode()
+        headers={"Cache-Control":"no-store"}
+        if nonce:
+            headers["X-Proof"]=self.proof(b"reply",nonce,reply)
+        return web.Response(body=reply,content_type="application/json",headers=headers)
 
     def start(self, payload):
         if not self.target or self.capture:

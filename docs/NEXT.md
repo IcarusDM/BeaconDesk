@@ -1,15 +1,19 @@
-# Next round BD-02 (proposed only, not started)
+# Round BD-02 (integrated)
 
-The Director has not approved or started this round. Record the exact base SHA and usage before assigning work. No active file locks.
+Base e82803d. Sole Core lease. Usage at planning 50% of 5-hour, 41% weekly. Owner, 2026-12-26: "fix the phone security problem, then update the phone app". Director scope: only the PC's adb pairing path may set the key or redirect the link; fix `import re` in connect.py; independent review of all of Pixel/ before the owner installs over app 1.4. HOLD only for data loss or a security hole this update introduces or was meant to close. Core may merge and push. The Director builds and installs.
+
+| ID | Lead | State | Paths | Result |
+| --- | --- | --- | --- | --- |
+| S1 | Core | integrated | Pixel/, receiver.py, monitor.py, check.py, tests/test_pixel.py | a2328d6, 72a48e0. Pairing limited to adb; PC proves the key before the phone sends; app 1.7 (8). |
+| P1 | Core | integrated | Pixel/connect.py | In a2328d6. |
+
+Core wrote both itself in ../bd-work/R2-P1 (no builder), with a separate read-only reviewer. No active file locks. The install is pending with the Director; steps are in HANDOFF.md.
+
+## Proposed for a later round
 
 | ID | Lead | State | Exclusive paths | Acceptance |
 | --- | --- | --- | --- | --- |
-| P1 | Core | proposed | Pixel/connect.py, its synthetic test, check.py only if needed to run it | High priority. Failing-first case for the missing `import re` (pairing through the script cannot complete), then the smallest fix. No device, adb or install. Independent review required. |
 | M2 | Map & Library | proposed | routes.js, tests/ui/ | Reproduce or rule out a second late fix being missed because loadTrip judges completeness by row count, then omitted from an export. |
 | M3 | Map & Library | proposed | signals.js, tests/ui/ | Live mirrored BLE paths split at gaps in pathLayer. |
 
-Pixel/ is limited to one builder. P1 and Map tasks do not share paths. check.py today copies only library.py and the tests, so a test of connect.py needs that accounted for without weakening the check.
-
-Standing owner decisions (chat, 2026-12-26): Core may merge to main and push to origin once the check and independent review pass. No deploys, phone installs, app launches, device access, live checks, or real database or log reads.
-
-Open question: choose when to schedule a separately approved local upgrade review. Read the release blockers in ROADMAP.md first.
+Standing owner decisions (chat, 2026-12-26): Core may merge to main and push to origin once the check and independent review pass. No deploys, phone installs, app launches, device access, live checks, or real database or log reads without asking.
