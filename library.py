@@ -12,6 +12,24 @@ import time
 from aiohttp import ClientSession, ClientError, web
 
 
+# Every table and column of an up-to-date history database, Inventory's included.
+# A database with tables but without all of these is copied before it changes.
+CURRENT = {
+    "measurements": "seq device stamp reading session sample_id",
+    "device_counts": "device samples latest",
+    "positions": "seq device anchor stamp x abs_y gap session",
+    "routes": "trip device started ended count",
+    "fixes": "trip seq stamp lat lon accuracy speed heading elapsed",
+    "trials": "device stamp results",
+    "rejected_fixes": "point received",
+    "inventory_settings": "salt",
+    "endpoints": "id cluster protocol first last name kind reason evidence",
+    "labels": "cluster label",
+    "radio_details": "id source stamp metadata",
+    "receivers": "id source last signal mhz samples",
+}
+
+
 def backup(root):
     folder = root / "backups"
     folder.mkdir(exist_ok=True)
@@ -23,6 +41,29 @@ def backup(root):
             source.backup(copy, pages=256)
     pending.replace(dest)
     return dest.stat().st_mtime
+
+
+def save_before_upgrade(db, root):
+    """Copy an older history database before any of its schema changes.
+
+    Raises if the copy cannot be saved, so that the upgrade does not happen.
+    A new or up-to-date database is left alone, and so is an earlier copy.
+    """
+    tables = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone()
+    if not tables or all(set(columns.split()) <= {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+                         for table, columns in CURRENT.items()):
+        return
+    target = root / "history.before-upgrade.db"
+    pending = target.with_suffix(".pending")
+    pending.unlink(missing_ok=True)  # cut off last time
+    try:
+        with closing(sqlite3.connect(pending)) as copy:
+            db.backup(copy)
+            copy.execute("PRAGMA journal_mode=DELETE")  # a single file, no -wal beside it
+        pending.replace(target)
+    finally:
+        pending.unlink(missing_ok=True)
+    logging.warning("Saved a copy of the history database before upgrading it: %s", target.name)
 
 
 def tile_url(z,x,y):
@@ -57,6 +98,7 @@ class Library:
         self.root = root
         self.last_backup = max((p.stat().st_mtime for p in (root/"backups").glob("history-*.db")), default=0)
         self.failed = False
+        save_before_upgrade(db, root)  # before the first schema statement, here or in a subclass
         db.executescript("""
             CREATE TABLE IF NOT EXISTS measurements(
                 seq INTEGER PRIMARY KEY, device TEXT, stamp REAL, reading TEXT);
