@@ -70,6 +70,10 @@ function draw() {
   if (data.ble && !cellular) {
     $("health").insertAdjacentHTML("beforeend",`<span class="ble-count"><strong>BLE · 60s</strong>PC ${data.ble["PC BLE"]} · Pixel ${data.ble["Pixel BLE"]}</span>`);
   }
+  if (!$("atlas").hidden) {
+    window.atlasView?.update();
+    return;
+  }
   const items=visible();
   const samples=items.reduce((sum,item)=>sum+item.count,0);
   const entity=cellular?"channel":"group";
@@ -166,6 +170,7 @@ function inspect() {
   ).join("")}</div>`:"";
   const select=all.map((r,i)=>`<option value="${i}" ${r===row?"selected":""}>${esc(r.source)} · ${cellular?"Channel":short(r.member.id)}</option>`).join("");
   const actions=cellular?"":`<div class="actions">
+    <button data-action="map">Show on map</button>
     <button data-action="label">Rename</button><button data-action="link">Link radio</button>
     ${g.members.length>1?'<button data-action="split">Unlink radio</button>':""}
     ${data.selectable.includes(m.id)||data.target===m.id?`<button data-action="target">${data.target===m.id?"Clear Pixel focus":"Focus on Pixel"}</button>`:""}
@@ -266,6 +271,7 @@ $("detail").onchange=e=>{
 $("detail").onclick=e=>{
   const action=e.target.dataset.action;
   if (!action) return;
+  if (action==="map") return window.atlasView.open(active.row.member.id);
   const {g,row}=active;
   editKey=row.member.id;
   if (action==="latest") return historyPage(0);
@@ -304,7 +310,15 @@ $("pause").onclick=()=>{
   $("live").classList.toggle("off",paused);
   refresh();
 };
+function inspectInventoryRadio(id,source) {
+  $("search").value=id;
+  focusKey=id+"/"+source;
+  draw();
+}
 function switchTab(cell) {
+  $("atlas").hidden=true;
+  $("inventoryView").hidden=false;
+  $("mapTab").classList.remove("active");
   cellular=cell;
   $("devices").classList.toggle("active",!cell);
   $("cells").classList.toggle("active",cell);

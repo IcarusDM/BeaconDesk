@@ -15,3 +15,8 @@ One observation describes one receiver hearing one signal at one time. An endpoi
 ## Development rule
 
 Update the relevant files under docs in the same commit as each feature. Record the input contract, identity consequences, display behavior, verification and remaining gaps. Keep Markdown under docs.
+
+
+## Spatial evidence
+
+The map distinguishes where a receiver heard a radio, where a stationary signal may originate and which radios were repeatedly heard together. Give each result its own shape and uncertainty. When a radio moves, rotates addresses or lacks coverage, preserve the underlying readings. Require repeated surveys for a usual area. A movement group is a suggestion to review and a flag describes observations without assigning motives.

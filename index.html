@@ -7,15 +7,70 @@
 <title>BeaconDesk · Signal inventory</title>
 <link rel="stylesheet" href="/dashboard.css">
 <script defer src="/dashboard.js"></script>
+<link rel="stylesheet" href="/atlas.css">
+<script defer src="/atlas.js"></script>
 </head>
 <body>
 <header>
   <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#345eea"/><g stroke="white" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M11 10Q2 20 11 30M29 10Q38 20 29 30M15 14Q10 20 15 26M25 14Q30 20 25 26"/><circle cx="20" cy="20" r="2" fill="white"/></g></svg>BeaconDesk</div>
-  <nav><button id="devices" class="active">Devices</button><button id="cells">Cellular</button></nav>
+  <nav><button id="devices" class="active">Devices</button><button id="cells">Cellular</button><button id="mapTab" aria-controls="atlas">Map</button></nav>
   <button id="pause">Pause view</button><span id="live">Connecting</span>
 </header>
 <main>
   <div id="health"></div>
+  <section id="atlas" hidden aria-label="Survey map">
+    <div class="heading">
+      <h1>Radio map</h1><span id="surveyStats"></span>
+      <select id="surveyDays" aria-label="Survey history"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select>
+      <button id="surveyHelp">How to survey</button>
+    </div>
+    <div class="atlas-work">
+      <div id="mapPanel" class="panel">
+        <div id="geo" role="region" tabindex="0" aria-label="Aerial map. Use arrows to pan and plus or minus to zoom.">
+          <div id="tileLayer"></div>
+          <svg id="overlay" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+          <div id="hotspots"></div>
+        </div>
+        <div class="geoTools">
+          <button id="homeView" title="Fit survey" aria-label="Fit survey">⌖</button>
+          <button id="closer" aria-label="Zoom in">+</button>
+          <button id="wider" aria-label="Zoom out">−</button>
+        </div>
+        <div id="geoNotice" role="status"></div>
+        <div class="layers">
+          <button id="mapOptions" aria-expanded="false">Layers ⌄</button>
+          <div id="layerMenu" hidden>
+            <label><input type="checkbox" id="aerial" checked>Aerial imagery</label>
+            <label><input type="checkbox" id="cachedOnly">Offline tiles only</label>
+            <label><input type="checkbox" id="travelPath" checked>Receiver path</label>
+            <label><input type="checkbox" id="footprints" checked>Usual areas</label>
+            <label><input type="checkbox" id="relations" checked>Shared movement</label>
+            <label><input type="checkbox" id="surveyAreas" checked>Recurring places</label>
+          </div>
+        </div>
+        <div id="mapKey"><span>● Pixel fix</span><span>◆ Estimate</span><span>◌ Uncertainty</span><span>● Review</span></div>
+        <div id="mapScale"></div>
+        <div id="attribution">USGS The National Map · USDA aerial imagery</div>
+      </div>
+      <div class="atlas-list panel">
+        <div class="atlas-controls">
+          <h2 id="mapCount">Survey results</h2>
+          <input id="mapSearch" type="search" placeholder="Find name, address or group" aria-label="Search mapped signals">
+          <select id="mapFilter" aria-label="Survey status">
+            <option value="">All radios</option><option value="estimated">Estimated radios</option>
+            <option value="heard">Survey sightings</option><option value="rough">Coarse GPS only</option>
+            <option value="linked">Shared movement</option><option value="review">Needs review</option>
+            <option value="none">Waiting for GPS</option>
+          </select>
+        </div>
+        <div id="areas" hidden></div>
+        <div id="inspector"></div>
+        <div id="radioList"></div>
+      </div>
+    </div>
+    <div id="surveyNotes"></div>
+  </section>
+  <div id="inventoryView">
   <div class="heading"><h1 id="title">Signal inventory</h1><span id="total"></span></div>
   <section class="filters">
     <input autocomplete="off" id="search" type="search" placeholder="Search name, MAC, vendor, security" aria-label="Search inventory">
@@ -33,6 +88,7 @@
     </section>
     <aside class="panel" id="detail"></aside>
   </div>
+  </div>
 </main>
 <dialog id="editor">
   <form id="editForm">
@@ -43,4 +99,12 @@
     <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save</button></div>
   </form>
 </dialog>
+<dialog id="surveyGuide">
+    <h2>Collect a location survey</h2>
+    <p>Start the receiver on your paired Pixel and tap <b>Record my GPS route</b>. Wait for a clear GPS fix, then walk around the area from several directions. Tap <b>Finish GPS route</b> to stop.</p>
+    <p><b>For an estimate</b> collect at least five separated readings around a stationary radio. GPS error must stay under 35 m. A wider loop and a clear view of the sky help. A straight line or standing still can leave the position unresolved.</p>
+    <p><b>For movement links</b> repeat the survey on another visit. Review scores describe shared observations. They never establish ownership or intent.</p>
+    <p>Routes stay in this build’s local database. Imagery requests send visible tile numbers to USGS. Enable offline tiles only to use the local cache.</p>
+    <button class="primary" id="guideDone">Got it</button>
+  </dialog>
 </body></html>

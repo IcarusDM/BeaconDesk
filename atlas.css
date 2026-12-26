@@ -1,0 +1,103 @@
+#atlas[hidden],#inventoryView[hidden],.layers [hidden],#map[hidden],.map-controls [hidden] {display:none}
+#atlas .heading {gap:12px;align-items:center;margin-bottom:14px}
+#surveyStats {margin-right:auto;color:var(--muted);font-size:13px}
+#atlas select,#atlas input[type=search] {font-size:13px}
+.atlas-work {display:grid;grid-template-columns:minmax(0,1fr) clamp(325px,28vw,410px);gap:15px;height:clamp(560px,calc(100vh - 240px),950px)}
+#mapPanel {position:relative;isolation:isolate;background:#172836;color:white;min-width:0;overflow:hidden}
+#geo,#tileLayer,#overlay,#hotspots {position:absolute;inset:0;overflow:hidden;width:100%;height:100%}
+#geo {touch-action:none;cursor:grab;user-select:none;background-color:#162938;background-image:linear-gradient(#afc9eb15 1px,transparent 1px),linear-gradient(90deg,#afc9eb15 1px,transparent 1px);background-size:55px 55px}
+#geo:active {cursor:grabbing}
+#geo:focus-visible {outline:3px solid var(--blue);outline-offset:-3px}
+#tileLayer img {position:absolute;max-width:none;pointer-events:none;opacity:0}
+#tileLayer img.loaded {opacity:1;transition:opacity .22s}
+#overlay,#hotspots {pointer-events:none}
+#hotspots button {position:absolute;pointer-events:auto;transform:translate(-50%,-50%);padding:0;min-width:29px;height:29px;border-radius:50%;border:2px solid white;box-shadow:0 2px 10px #0717296b;background:#12764f;color:white;font-size:12px;font-weight:700}
+#hotspots .fix {background:#2265fa;min-width:20px;height:20px;box-shadow:0 0 0 6px #367cff48,0 2px 7px #0816276b}
+#hotspots .review {background:#ac460e}
+#hotspots .active {outline:3px solid #f1ce60;z-index:2}
+#hotspots .heard {background:#1e6998;border-style:dashed}
+#hotspots .nameplate {position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);padding:6px 10px;max-width:210px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#122746;background:white;box-shadow:0 3px 10px #10223b42;border-radius:7px;font-size:12px}
+#hotspots .nameplate b {color:#48617d;font-weight:550}
+.geoTools,.layers,#geoNotice,#mapKey,#mapScale,#attribution {position:absolute;z-index:3}
+.geoTools {right:14px;top:14px;display:grid;gap:5px}
+.geoTools button,.layers button {background:white;border:0;color:var(--ink);font-weight:600;box-shadow:0 1px 7px #06102638}
+.geoTools button {padding:0;width:38px;height:38px;font-size:23px}
+.geoTools button:disabled {opacity:.5}
+.layers {left:14px;top:14px}
+.layers button {font-size:13px}
+#layerMenu {margin-top:6px;background:white;box-shadow:0 5px 22px #07173036;border-radius:10px;color:var(--ink);padding:9px}
+#layerMenu label {display:flex;gap:8px;padding:7px 4px;cursor:pointer;align-items:center;font-size:13px}
+#geoNotice {bottom:58px;left:14px;max-width:min(360px,calc(100% - 30px));border-radius:10px;padding:13px 15px;background:#0c2034ed;color:#fff;font-size:13px;line-height:1.45;pointer-events:none}
+#geoNotice:empty {display:none}
+#geoNotice strong {display:block;font-size:14px;margin-bottom:4px;color:#ffdd92}
+#mapKey {bottom:12px;left:14px;display:flex;gap:12px 17px;background:#0c2034ed;padding:9px 12px;border-radius:7px;flex-wrap:wrap;font-weight:600;font-size:12px}
+#mapKey span:nth-child(1){color:#92c2ff}
+#mapKey span:nth-child(2){color:#84f3bd}
+#mapKey span:nth-child(4){color:#ffc787}
+#mapScale {bottom:53px;right:14px;font-weight:600;font-size:11px;text-shadow:0 1px 3px black;border:solid white;border-width:0 2px 2px;text-align:center;padding:4px 0;background:#12253d69}
+#attribution {bottom:0;right:0;font-size:10px;padding:3px 6px;background:#102438dd}
+.atlas-list {display:flex;min-height:0;flex-direction:column;overflow:hidden}
+.atlas-controls {padding:16px;display:grid;gap:9px;border-bottom:1px solid var(--line)}
+.atlas-controls h2 {font-size:17px;letter-spacing:-.35px;margin:0 0 2px}
+.atlas-controls input,.atlas-controls select {width:100%}
+#radioList {overflow:auto;min-height:120px;flex:1}
+#inspector {max-height:49%;overflow:auto;background:#f3f7ff}
+#inspector:not(:empty) {border-bottom:1px solid #d6e1f4;padding:14px 16px}
+#inspector h2 {margin:3px 0 6px;font-size:19px;overflow-wrap:anywhere}
+#inspector p,#surveyNotes p {margin:6px 0}
+#inspector .actions {margin:8px 0 0;gap:6px}
+#inspector button {font-size:12px;padding:6px 9px}
+#inspector .closeRadio {float:right;border:0;background:none;font-size:17px;padding:0 4px}
+#inspector .why {font-size:13px;line-height:1.45;margin:10px 0;background:#fff3dc;color:#774211;padding:10px;border-radius:8px}
+#radioList button {display:flex;width:100%;background:white;align-items:center;justify-content:space-between;gap:12px;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;padding:13px 16px;font-size:13px}
+#radioList button:hover,#radioList .picked {background:#ecf2ff}
+#radioList .picked {box-shadow:inset 3px 0 var(--blue)}
+#radioList button>span {min-width:0}
+#radioList button b {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#radioList button small {white-space:normal;margin-top:4px}
+#radioList em {font-style:normal;color:#5b6c82;white-space:nowrap;font-size:12px}
+#radioList .estimated {color:#067654}
+#radioList .review {color:#a44209}
+#surveyNotes {margin-top:10px;font-size:13px;color:var(--muted)}
+#surveyGuide {width:min(500px,95vw)}
+#surveyGuide p {margin:13px 0}
+main [hidden] {display:none!important}
+@media (max-width:940px) {
+ .atlas-work {height:auto;grid-template-columns:1fr}
+ #mapPanel {height:52vh;min-height:375px}
+ #inspector {max-height:none}
+ #radioList {max-height:350px;flex:auto}
+ #health {row-gap:6px}
+ #mapKey {gap:6px 10px;bottom:19px;font-size:10px}
+ #geoNotice {bottom:80px;font-size:12px}
+ #mapScale {bottom:auto;top:154px}
+ #health .ble-count {font-size:11px}
+ #atlas h1 {width:auto;font-size:24px}
+ #surveyStats {width:100%;order:3}
+ #atlas .heading {gap:8px}
+ #surveyDays,#surveyHelp {padding:8px;font-size:12px}
+ #mapKey span {white-space:nowrap}
+}
+@media(max-width:520px) {
+ #atlas h1 {flex-basis:100%}
+ #mapKey {left:8px;right:8px;gap:6px;justify-content:space-between}
+ #geoNotice {left:8px;max-width:calc(100% - 16px)}
+}
+
+#hotspots [data-marker="recent"] .nameplate {background:#0e2450;color:white;border:1px solid #a5c2fc;top:calc(100% + 14px);white-space:nowrap}
+#geoNotice p {color:#fff;margin:6px 0}
+#mapScale,#mapKey,#geoNotice,#attribution {pointer-events:none}
+#inspector h2 {font-size:19px}
+#inspector .actions {margin-top:12px}
+#radioList {position:relative}
+#atlas .atlas-list {isolation:isolate}
+.atlas-controls input {min-width:0}
+
+#areas {padding:9px 14px;overflow:auto;max-height:124px;display:flex;flex-wrap:wrap;gap:6px;flex-shrink:0;border-bottom:1px solid var(--line)}
+#areas button {font-size:12px;white-space:normal;color:#524078;background:#f4f2ff;padding:7px 9px;border-color:#ded9f6}
+#areas b {width:100%;font-weight:600;font-size:12px;color:var(--muted)}
+#hotspots .place {background:#794cb0;transform:translate(10px,-140%)}
+#mapPanel .geoTools button {touch-action:manipulation}
+#inspector:not(:empty) {max-height:44%}
+#radioList button small {overflow-wrap:anywhere}
+@media (max-width:940px) {#inspector:not(:empty){max-height:370px}#mapKey{pointer-events:none}}

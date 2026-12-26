@@ -1,6 +1,8 @@
 """Loopback dashboard and independent Android transport."""
 
 import asyncio
+import contextlib
+import atlas
 import secrets
 import sqlite3
 import sys
@@ -23,6 +25,7 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA synchronous=FULL")
     store = Inventory(db, root)
+    atlas.prepare(db)
     secret = root / "pixel.key"
     if not secret.exists():
         secret.write_text(secrets.token_hex(24), encoding="ascii")
@@ -83,6 +86,41 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
             )
         )
 
+    # Analysis runs on a read-only WAL snapshot away from the receiver loop.
+    map_lock = asyncio.Lock()
+    map_cache = {}
+
+    def compute_map(days):
+        with contextlib.closing(
+            sqlite3.connect((root / "history.db").as_uri() + "?mode=ro", uri=True)
+        ) as conn:
+            conn.execute("BEGIN")
+            return atlas.load(conn, days)
+
+    async def survey(request):
+        try:
+            days = int(request.query.get("days", "7"))
+        except ValueError:
+            raise web.HTTPBadRequest()
+        if days not in (1, 7, 30):
+            raise web.HTTPBadRequest()
+        async with map_lock:
+            cached = map_cache.get(days)
+            # Fixes stream at 1 Hz. An idle recording never needs the solver
+            # rerun for unrelated desktop Bluetooth advertisements.
+            observed = store.db.execute("SELECT max(stamp),count(*) FROM fixes").fetchone()
+            age = time.monotonic() - cached[0] if cached else float("inf")
+            quiet = (observed[0] or 0) < (time.time() - 180) * 1000
+            ttl = 120 if quiet and cached and cached[1] == observed else 10
+            if age >= ttl or cached and cached[1] != observed and age >= 3:
+                result = await asyncio.to_thread(compute_map, days)
+                map_cache[days] = (time.monotonic(), observed, result)
+            return web.json_response(map_cache[days][2], headers={"Cache-Control": "no-store"})
+
+    async def imagery(request):
+        tile = [int(request.match_info[k]) for k in ("z", "x", "y")]
+        return await store.imagery(tile, saved_only=request.query.get("cached") == "1")
+
     async def history(request):
         try:
             before = int(request.query.get("before", 2**63 - 1))
@@ -132,9 +170,11 @@ def create_app(root=DATA, *, scan=True, phone_port=18870):
             await asyncio.gather(*tasks, return_exceptions=True)
             db.close()
 
-    for path in ("/", "/dashboard.css", "/dashboard.js"):
+    for path in ("/", "/dashboard.css", "/dashboard.js", "/atlas.css", "/atlas.js"):
         app.router.add_get(path, asset)
     app.router.add_get("/api/inventory", inventory)
+    app.router.add_get("/api/atlas", survey)
+    app.router.add_get(r"/api/imagery/{z:[0-9]+}/{x:[0-9]+}/{y:[0-9]+}", imagery)
     app.router.add_get("/api/history", history)
     app.router.add_post("/api/edit", edit)
     app.cleanup_ctx.append(background)

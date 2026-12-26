@@ -38,4 +38,4 @@ Define the address namespace, receiver label, time unit, signal bounds and repla
 
 ## Current boundaries
 
-The PC logs decoded BLE observations, Wi-Fi access point reports and gateway snapshots. The Pixel reports Wi-Fi, cellular and nearby BLE, including an optional focused stream. GPS points live in the trip journal. PC Wi-Fi records the presence of a Remote ID frame. Decoding aircraft locations, alert delivery, route playback and measurement controls are outside this dashboard release. Raw packet payloads and rotating-address fingerprinting are outside the current observation model.
+Decoded BLE and Wi-Fi surveys on the Pixel feed the separate [map analysis](MAP.md). GPS points live in the route journal. The PC contributes independent signal history. The map API joins observation timestamps to GPS only for the receiver carrying the GPS. Raw radio packet storage, rotating-address matching, aircraft tracks and alert delivery are outside this release.

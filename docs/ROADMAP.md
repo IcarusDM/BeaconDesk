@@ -11,10 +11,14 @@
 - Should a review queue suggest links? Start with labeled hardware, record false matches, and require explicit confirmation. Measure how often a rotating address splits a device.
 - How long should raw samples live? Measure a day of storage first. Design retention and rollups with export and restore tests.
 - What counts as an arrival? Compare per-source scan gaps before adding visit boundaries, baseline suppression and alerts.
-- Reintroduce route playback, measurement sessions and Remote ID views after the inventory is reliable. Keep phone location, transmitter location and inferred positions distinct.
+- Add route playback controls and calibration against a known test transmitter. Keep receiver positions, estimated transmitters and inferred movement distinct.
 - Test reconnect after a phone reboot and address rotation on labeled hardware. The installed app has been paired and checked live over ADB.
 
 
 ## Receiver update
 
 The Pixel 1.8.1 build adds background BLE discovery and access point capabilities. The dashboard compares PC and Pixel readings by endpoint, exposes advertised Wi-Fi security and radio identifiers, and supports a shared-radio filter. Hardware verification covered gateway clients, PC and Pixel Wi-Fi, focused BLE and broad BLE. Measure scan coverage with a fixed set of known transmitters before making device-count claims.
+
+## Aerial map and survey analysis
+
+Delivered GPS matching, imagery, position uncertainty, coarse receiver sightings, typical areas, shared movement groups and recurring places. Independent positioning and movement modules have synthetic tests. Dashboard checks exercise both the inventory and map. Live checks verified the GPS queue, weak fix handling and imagery. The next field test requires an outdoor multi-angle survey with known transmitter positions to measure actual field error.

@@ -58,12 +58,22 @@ async def send_phone(root, phone_port):
                 assert response.headers["X-Proof"] == pixel.proof(b"reply", nonce, await response.read())
         async with client.get(URL + "api/inventory") as response:
             rows = (await response.json())["groups"]
-            endpoint = next(m for g in rows for m in g["members"] if m["protocol"] == "BLE")
+            endpoint = next(
+                m
+                for g in rows
+                for m in g["members"]
+                if m["protocol"] == "BLE" and len(m["sources"]) == 2
+            )
             assert {r["source"]: r["count"] for r in endpoint["sources"]} == {
                 "PC BLE": 83,
                 "Pixel BLE": 1,
             }
-            wifi = next(m for g in rows for m in g["members"] if m["protocol"] == "Wi-Fi")
+            wifi = next(
+                m
+                for g in rows
+                for m in g["members"]
+                if m["protocol"] == "Wi-Fi" and len(m["sources"]) == 2
+            )
             assert {s["source"]: s["count"] for s in wifi["sources"]} == {
                 "PC Wi-Fi": 1,
                 "Pixel Wi-Fi": 1,
@@ -79,6 +89,7 @@ async def browser_check():
         page.set_default_timeout(4500)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
+        await page.route("**/api/imagery/**", lambda route: route.fulfill(status=404))
         await page.goto(URL)
         await page.wait_for_selector(".history")
         assert await page.locator(".row").count() == 2
@@ -130,6 +141,34 @@ async def browser_check():
         await page.wait_for_selector('.row:has-text("LTE")')
         await page.set_viewport_size(dict(width=390, height=844))
         assert await page.evaluate("document.documentElement.scrollWidth") <= 390
+        await page.click("#mapTab")
+        await page.wait_for_selector("#radioList button")
+        await page.click('[data-area="set:0"]')
+        assert await page.locator("#radioList button").count() == 2
+        await page.locator("#radioList button").first.click()
+        assert await page.locator("#inspector [data-radio]").count() == 1
+        await page.locator("#inspector [data-radio]").first.click()
+        assert await page.locator("#inspector h2").count() == 1
+        await page.click('[data-area="clear"]')
+        await page.click('[data-area="zone:0"]')
+        assert await page.locator("#radioList button").count() == 2
+        await page.click('[data-area="clear"]')
+        await page.select_option("#mapFilter", "estimated")
+        await page.wait_for_selector("#radioList button")
+        assert await page.locator("#radioList button").count() == 1
+        await page.locator("#radioList button").first.click()
+        assert not errors, errors
+        await page.wait_for_selector("#hotspots .estimate")
+        assert await page.locator("#overlay circle").count() >= 2
+        await page.click("#hotspots .estimate")
+        assert await page.locator("#inspector h2").count() == 1
+        await page.click("#closer")
+        await page.click("#surveyHelp")
+        await page.click("#guideDone")
+        await page.click("[data-inventory]")
+        await page.wait_for_selector(".row")
+        assert await page.locator(".row").count() == 1
+        assert await page.evaluate("document.documentElement.scrollWidth") <= 390
         assert not errors, errors
         await browser.close()
 
@@ -140,6 +179,43 @@ async def smoke(root):
     for i in range(83):
         store.observe("BLE", "AABB12345678", "PC BLE", -60 - i % 20, name="Test <speaker>")
     store.observe("Wi-Fi", "123456ab1234", "PC Wi-Fi", -72, name="Desk network", mhz=5200)
+    # A separate synthetic GPS survey exercises the full timestamp join and overlay.
+    trip = "1" * 32
+    import math
+
+    now = int(time.time()) - 7200
+    for n in range(25):
+        x = (n // 5 - 2) * 30
+        y = (n % 5 - 2) * 30
+        store.ingest([[trip, n + 1, (now + n) * 1000, 40 + y / 111195, -88 + x / 85180, 4, -1, -1]])
+        strength = round(-34 - 24 * math.log10(max(1, math.hypot(x - 14, y + 11))))
+        store.observe(
+            "Wi-Fi",
+            "ffab12340001",
+            "Pixel Wi-Fi",
+            strength,
+            name="Survey AP",
+            observed=now + n,
+            sample_id=f"pixel/1/{1000 + n}",
+            mhz=5200,
+        )
+    # Two independent ads with a repeated route; similar timing must suggest
+    # co-movement without changing either inventory identity.
+    for visit in (0, 1):
+        for i in range(6):
+            t = now - 3000 + visit * 900 + i * 30
+            lat = 40 + i * 0.002
+            store.ingest([[str(visit + 2) * 32, 100 + visit * 10 + i, t * 1000, lat, -88, 6, -1, -1]])
+            for radio in ("123412340041", "123412340042"):
+                store.observe(
+                    "BLE",
+                    radio,
+                    "Pixel BLE",
+                    -59,
+                    observed=t,
+                    sample_id=f"nearby/{t}",
+                    name="Route " + radio[-2:],
+                )
     db.close()
     global URL
     import socket

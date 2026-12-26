@@ -47,4 +47,14 @@ MAC addresses, access point names, vendor clues and local client details are now
 - `python -m pip install playwright` adds the optional browser driver. With Chrome installed, run `python tests/smoke.py`. It uses a disposable database with synthetic observations, a signed phone upload and replay, and tests the actual dashboard and edits at desktop and phone widths.
 - After startup check the source badges, select a real endpoint and check that the sample time advances. A successful signed test covers the protocol. A physical Android scan is a separate hardware check.
 
-The rebuilt dashboard replaces the previous navigation and map panels. The first build focuses on identity and sample history. Earlier UI source and its test fixtures remain in the pre-rebuild revision. See the roadmap for outstanding work.
+
+
+## Survey map
+
+Select **Map** on the dashboard or **Show on map** in a radio's details. Pick 24 hours, 7 days or 30 days. Click the receiver count to see the radios heard during a coarse survey. Click a radio to inspect its observations and **Open readings** to return to the original signal history.
+
+On the paired Pixel start the receiver and tap **Record my GPS route**. Wait for a clear fix. Walk a safe loop around a stationary transmitter from several directions, pausing at five or more separated points. Tap **Finish GPS route** to stop. Repeat the survey later to establish its usual area. The phone can queue GPS points while offline. Matching radio measurements must also reach the PC.
+
+The blue circle shows the Pixel's accuracy. A diamond and ring indicate an estimated stationary transmitter and model uncertainty. **Shared movement** compares observations along a route. Select a suggested group or recurring place to filter its members. **Needs review** shows the reasons for a score. Suggestions never update the saved device groups.
+
+Drag to pan. Use the wheel, arrows, fit and zoom controls. In **Layers**, enable individual overlays or use offline tiles only. The map loads visible imagery from [USGS The National Map](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) when online. The tile numbers reveal the approximate area being viewed. Device IDs and measurements stay on this PC. See [Map evidence](MAP.md) for accuracy rules, confidence and scoring.

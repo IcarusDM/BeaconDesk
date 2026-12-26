@@ -1,0 +1,114 @@
+import math
+import sqlite3
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import atlas
+from inventory import Inventory
+
+
+def loop(trip, base, shift=0):
+    samples = []
+    for x in range(-60, 61, 30):
+        for y in range(-60, 61, 30):
+            dbm = round(-34 - 24 * math.log10(max(1, math.hypot(x - 14, y + 11))))
+            samples.append(
+                dict(
+                    trip=trip,
+                    time=base + len(samples) * 10,
+                    lat=40 + y / 111195,
+                    lon=-88 + (x + shift) / 85180,
+                    accuracy=4,
+                    signal=dbm,
+                )
+            )
+    return samples
+
+
+class SurveyTests(unittest.TestCase):
+    def test_weak_fix_only_places_receiver_and_cached_scans_stay_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = sqlite3.connect(":memory:", isolation_level=None)
+            self.addCleanup(db.close)
+            store = Inventory(db, Path(tmp))
+            atlas.prepare(db)
+            now = int(time.time())
+            assert not atlas.load(db, 1)["receiver"]
+            trip = "1" * 32
+            store.ingest(
+                [
+                    [trip, 1, (now - 20) * 1000, 40.0, -88.0, 92, -1, -1],
+                    [trip, 2, (now - 10) * 1000, 40.001, -88.002, 6, -1, -1],
+                ]
+            )
+            rough = store.observe(
+                "BLE", "123456771234", "Pixel BLE", -51, observed=now - 20, sample_id="nearby/20"
+            )
+            test = "aabb12345678"
+            store.observe("Wi-Fi", test, "PC Wi-Fi", -40, observed=now - 10, sample_id="pc/3")
+            store.observe("Wi-Fi", test, "Pixel Wi-Fi", -60, observed=now - 10, sample_id="pixel/1/402")
+            store.observe(
+                "Wi-Fi", test, "Pixel Wi-Fi", -60, observed=now - 10, sample_id="pixel/legacy/100"
+            )
+            key = store.observe(
+                "Wi-Fi", test, "Pixel Wi-Fi", -70, observed=now - 14, sample_id="pixel/1/443"
+            )
+            survey = atlas.load(db, 1, now)
+            self.assertEqual(2, survey["fixes"])
+            self.assertEqual(1, survey["usable"])
+            self.assertEqual({rough}, set(survey["coarse"]))
+            self.assertNotIn(rough, survey["radios"])
+            self.assertEqual(1, survey["radios"][key]["samples"])
+            self.assertIsNone(survey["radios"][key]["estimate"])
+
+    def test_usual_estimate_excludes_moved_trip(self):
+        visits = loop("first", 0) + loop("second", 500, 3) + loop("third", 1000, -4)
+        item = atlas.analyze_tracks({"desk": visits + loop("fourth", 1400, 400)}, 2000)["radios"]["desk"]
+        self.assertEqual(3, item["usual"]["visits"])
+        self.assertEqual(1, item["usual"]["excluded"])
+        self.assertTrue(item["change"])
+        self.assertGreater(len(item["usual"]["outline"]), 3)
+        self.assertGreater(item["estimate"]["lon"], item["change"]["previous"]["lon"])
+
+    def test_one_fixed_point_never_maps_a_transmitter(self):
+        radio = [
+            dict(lat=40, lon=-88, time=i, accuracy=6, signal=-60 - i % 9, trip="sit") for i in range(60)
+        ]
+        out = atlas.analyze_tracks({"a": radio, "b": radio}, 64)
+        self.assertIsNone(out["radios"]["a"]["estimate"])
+        self.assertEqual([], out["links"])
+        self.assertEqual([], out["radios"]["a"]["flags"])
+
+    def test_repeated_receiver_paths_make_reviewable_links(self):
+        def walk():
+            return [
+                dict(
+                    time=trip * 1000 + i * 30,
+                    lat=40 + i * 0.002,
+                    lon=-88,
+                    accuracy=8,
+                    signal=-64,
+                    trip=str(trip),
+                )
+                for trip in range(2)
+                for i in range(6)
+            ]
+
+        out = atlas.analyze_tracks({"one": walk(), "two": walk()}, 3000)
+        self.assertGreaterEqual(out["links"][0]["score"], 65)
+        self.assertEqual("two", out["radios"]["one"]["peers"][0]["id"])
+        self.assertTrue(out["radios"]["two"]["flags"])
+        self.assertTrue(out["zones"])
+        self.assertIsNone(out["radios"]["two"]["estimate"])
+
+    def test_movement_group_is_explainable_and_reversible(self):
+        pairs = [
+            dict(a="c", b="b", score=75),
+            dict(a="a", b="b", score=80),
+            dict(a="c", b="d", score=36),
+        ]
+        result = atlas.movement_groups(pairs)
+        self.assertEqual([dict(ids=["a", "b", "c"])], result)
+        self.assertEqual([], atlas.movement_groups(pairs[-1:]))
