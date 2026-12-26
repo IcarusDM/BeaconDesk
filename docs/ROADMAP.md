@@ -47,7 +47,8 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | F7 | proposed | Finding 8, clicked PC position. | Map | nothing |
 | S3 | integrated | The check refuses to load `wlanapi` (raise on the `ctypes.dlopen` event for that name only). | Core | nothing |
 | F8 | proposed | Vendor list bugs in `identity.py` and the last-device status bug in `gateway.py`, plus the minor R7 test gaps. | Core | nothing |
-| W1 | doing | Limit how often PC Bluetooth readings are stored per device (G3 finding 1). Suggested first in the next round. | Core | nothing; measuring real growth: owner |
-| F9 | doing | Cached phone readings counted twice; repeated router traceback (G3 findings 4, 5). | Core | nothing |
+| W1 | integrated | Limit how often PC Bluetooth readings are stored per device (G3 finding 1). Suggested first in the next round. | Core | nothing; measuring real growth: owner |
+| F9 | integrated | Cached phone readings counted twice; repeated router traceback (G3 findings 4, 5). | Core | nothing |
 | G4 | proposed | Decide which features the rebuild removed should return (G3 finding 3). | Director | owner |
 | D3 | proposed | Limit the keeper's wait on a stalled pre-upgrade copy; take a fresh copy if older code ran between a cut-off upgrade and its retry. | Core | nothing |
+| F10 | proposed | The phone's "Cached signal only" cell fallback is stored on every report (R10). | Core | phone parts: owner |

@@ -15,11 +15,11 @@ The project is LemonSPY/BeaconDesk (private). Start at the repository root.
 2. A real export and restore to prove the data copy. Blocks goal 2's last step. Recommendation: after the backup work lands.
 3. Field test with known transmitters. Blocks goal 3.
 4. May the Director test on the phone whether Bluetooth scanning continues with the screen off (R7 finding 2)? Blocks F2. Recommendation: yes, together with the next phone build.
-5. May the Director restart the keeper and the monitor, so F3 (cross-site map tile requests, R8) and D1 (copy before upgrade, R9) take effect? Blocks both being fully live. Recommendation: yes, now.
+5. May the Director restart the keeper and the monitor, so F3 (cross-site map tile requests, R8), D1 (copy before upgrade, R9), W1 and F9 (R10) take effect? Blocks them being fully live. Recommendation: yes, now.
 6. May the phone app be built and installed, so F1 reaches the Pixel? Blocks F1 being live. Recommendation: yes, together with question 4.
-7. Should any feature the rebuild removed come back, such as arrival alerts, Remote ID or export (R9 G3 finding 3)? Blocks G4. Recommendation: choose after W1.
-8. May the Director measure one day of real database growth (R9 G3 finding 1)? Blocks only the severity rating, not W1. Recommendation: yes, sizes only.
+7. Should any feature the rebuild removed come back, such as arrival alerts, Remote ID or export (R9 G3 finding 3)? Blocks G4. Recommendation: choose now that W1 is in.
+8. May the Director measure one day of real database growth (R9 G3 finding 1)? Shows whether the W1 limit is enough; blocks nothing. Recommendation: yes, sizes only.
 
 ## Next action
 
-R9 is done: D1 merged (37632b5) and G3 recorded in [LOG](LOG.md) with a HOLD on code that is already live. D1 applies at the next monitor start; its keeper part needs a keeper restart (question 5 covers the monitor only, so ask for both). The Core lead suggests W1 next. Finding 2 of R7 (question 4) is still open; findings 4 and 8 belong to the Map & dashboard lead.
+R10 Core is done: W1 and F9 merged (3d95de8); see [LOG](LOG.md). They apply at the next monitor start (question 5; D1's keeper part also needs a keeper restart, so ask for both). F4 and F7 belong to the Map & dashboard lead; its branch had not been handed to Core. Finding 2 of R7 (question 4) is still open.

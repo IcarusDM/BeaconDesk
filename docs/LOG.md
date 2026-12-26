@@ -165,3 +165,15 @@ Map and screen files: no new finding. Device names are escaped, GPS, Bluetooth a
 R7 findings at this commit: 1 and 3 fixed (1 not compiled); 2 and 4 to 10 still present.
 
 Covered: the changed Python, new dashboard files, changed tests, deleted `presence.py`, `routes.js`, `signals.js` and its test, main doc changes; check passed at aa698f6 (55 tests). Partly read: `dashboard.css` (added lines), deleted `routes.test.js` (searched only), old `dashboard.js`, `index.html`, `signals.css`, some deleted records. Not covered: Java compile, phone, real browser, running server, real radios and router, `tests/smoke.py`.
+
+## R10 Core, W1 and F9 (2026-12-26)
+
+- Base 17f1f26. a9fb0c9 (W1) and a3548c7 (F9), merged as 3d95de8: `collectors.py`, `inventory.py`, `tests/test_collectors.py`, `tests/test_inventory.py`. Independent review approved a3548c7. Check: 174 tests passed on a3548c7 (builder and reviewer) and on 3d95de8.
+- W1: at most one `PC BLE` history row per device every 2 s (monotonic clock; a failed write does not count). Current signal, name, kind, evidence, metadata and the walking guide still update on every advertisement. Stored rows are real readings as received; no row is deleted or changed.
+- No longer kept: PC advertisements within 2 s of the last stored one for that device get no history row and are not counted, so their signal variation is lost from history. The map's 10 s PC averages use fewer samples.
+- F9: a cell reading, or an access point row without a tick (a shape the current phone source does not send), is dropped if a stored one is within 2 s with the same device, source, signal, serving flag and frequency. This can drop a real reading or a neighbour cell identical in all of those. A repeat arriving more than about 2 s late is still stored twice.
+- F9: an identical traceback is logged once until that collector works again.
+- Failed first (builder's record): W1 3 failures of 168, F9 6 failures of 174. Two test cases and one fake were corrected during F9.
+- Left over, minor: the phone's "Cached signal only" cell fallback (`Pixel/RadioStats.java:108`) sends age 0, so every report is still stored (F10). Each advertisement still costs one write transaction on the event loop. A PC clock set far back can drop a matching cell reading. Tests do not catch removal of the frequency or legacy/cell filter in the new query.
+- Python: applies at the next monitor start.
+- Not tested: real Bluetooth, Wi-Fi, router, phone, advertisement rate and disk growth, real `aiohttp` errors, running server, `tests/smoke.py`, Java.
