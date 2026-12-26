@@ -30,8 +30,8 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | ID | State | What | Owner | Needs |
 | --- | --- | --- | --- | --- |
 | T1 | integrated | Tests for the router client table (trial). | Core | nothing |
-| G1 | proposed | Run tests for `collectors.py`, `airwaves.py`, `identity.py` and the rest of `gateway.py`. | Core | nothing |
-| G2 | proposed | Independent review of `aa698f6..3a0ddb4`. | Core | nothing |
+| G1 | doing | Run tests for `collectors.py`, `airwaves.py`, `identity.py` and the rest of `gateway.py`. | Core | nothing |
+| G2 | review | Independent review of `aa698f6..3a0ddb4`. | Core | nothing |
 | D1 | proposed | Every path that upgrades an old database saves a copy first. Today only the keeper (`serve.py`) does. | Core | nothing |
 | D2 | proposed | Prove export and restore on real data. | Director | owner |
 | S1 | proposed | Drop the legacy `X-Receiver` raw-key header once no phone app at 1.6 or older is installed. | Core | owner confirms the phone |
