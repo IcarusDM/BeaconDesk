@@ -15,7 +15,7 @@ The project is LemonSPY/BeaconDesk (private). Start at the repository root.
 2. A real export and restore to prove the data copy. Blocks goal 2's last step. Recommendation: after the backup work lands.
 3. Field test with known transmitters. Blocks goal 3.
 4. May the Director test on the phone whether Bluetooth scanning continues with the screen off (R7 finding 2)? Blocks F2. Recommendation: yes, together with the next phone build.
-5. May the Director restart the monitor so F3 (cross-site map tile requests, merged in R8) takes effect? Blocks F3 being live. Recommendation: yes, now.
+5. May the Director restart the keeper and the monitor, so F3 (cross-site map tile requests, R8) and D1 (copy before upgrade, R9) take effect? Blocks both being fully live. Recommendation: yes, now.
 6. May the phone app be built and installed, so F1 reaches the Pixel? Blocks F1 being live. Recommendation: yes, together with question 4.
 7. Should any feature the rebuild removed come back, such as arrival alerts, Remote ID or export (R9 G3 finding 3)? Blocks G4. Recommendation: choose after W1.
 8. May the Director measure one day of real database growth (R9 G3 finding 1)? Blocks only the severity rating, not W1. Recommendation: yes, sizes only.

@@ -17,11 +17,11 @@
 - Both `%LOCALAPPDATA%` data folders are real and off-limits.
 - The Map & dashboard lead starts only when there is map or screen work.
 
-## Next round: R9
+## Next round: R10
 
-D1 (goal 2: every path that upgrades an old database saves a copy first) and G3 (review the rebuild, `5c73645..aa698f6`). See [ROADMAP](ROADMAP.md). F4 and F7 wait for a map round.
+Core: W1 (limit how often PC Bluetooth readings are stored per device) and F9. Map & dashboard: F4 and F7. See [ROADMAP](ROADMAP.md) and [LOG](LOG.md).
 
-R8 is done: F3, F1 and S3 merged at a2d05fd.
+R9 is done: D1 merged (37632b5), G3 recorded with a HOLD.
 
 ## Round R6 (trial, done)
 
