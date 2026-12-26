@@ -25,10 +25,10 @@ import serve
 
 ROOT = serve.ROOT
 MANIFEST = "manifest.json"
-TOP = ("history.db", "history.before-upgrade.db", "backups", "imagery", "manuf")
+TOP = ("history.db", "history.before-upgrade.db", "history.before-upgrade.retry.db", "backups", "imagery", "manuf")
 # Left beside an old database, these would be applied to the restored one.
 SIDE = ("history.db-wal", "history.db-shm", "history.db-journal")
-ITEM = re.compile(r"history\.db|history\.before-upgrade\.db|backups/history-[01]\.db"
+ITEM = re.compile(r"history\.db|history\.before-upgrade(\.retry)?\.db|backups/history-[01]\.db"
                   r"|imagery/[0-9]{1,2}-[0-9]{1,6}-[0-9]{1,6}\.jpg|manuf")
 NOTE = "BeaconDesk data copy. Private: locations, device names and the alert topic. No keys."
 
@@ -69,7 +69,8 @@ def snapshot(source, target):
 
 
 def data_files(data):
-    names = ["history.db", "history.before-upgrade.db", "backups/history-0.db", "backups/history-1.db", "manuf"]
+    names = ["history.db", "history.before-upgrade.db", "history.before-upgrade.retry.db",
+             "backups/history-0.db", "backups/history-1.db", "manuf"]
     names += sorted("imagery/" + image.name for image in data.glob("imagery/*.jpg"))
     found = [name for name in names if ITEM.fullmatch(name) and (data / name).exists()]
     for name in found:

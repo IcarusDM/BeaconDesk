@@ -15,6 +15,7 @@ from inventory import Inventory
 from library import CURRENT
 
 COPY = "history.before-upgrade.db"
+RETRY = "history.before-upgrade.retry.db"
 
 # The first prototype: none of today's tables.
 PROTOTYPE = """
@@ -165,20 +166,91 @@ class UpgradeTests(unittest.TestCase):
                 open_as_monitor(root)
                 self.assertEqual(before, contents(root / COPY))
 
-    def test_a_later_upgrade_or_a_lost_copy_is_copied_again(self):
-        for case in ("mark from another shape", "copy missing"):
-            with self.subTest(case):
-                root = self.folder(FIRST)
-                with self.assertRaises(sqlite3.Error):
-                    open_as_monitor(root, FailsAtInventory)
-                self.assertNotEqual(0, mark(root / "history.db"))
-                if case == "copy missing":
-                    (root / COPY).unlink()
-                else:
-                    mark(root / "history.db", 7)
+    def cut_off(self, root):
+        with self.assertRaises(sqlite3.Error):
+            open_as_monitor(root, FailsAtInventory)
+
+    def record_as_older_code(self, root, seq):
+        with closing(sqlite3.connect(root / "history.db")) as db:
+            db.execute("INSERT INTO measurements(seq,device,stamp,reading) VALUES(?,'made-up',6.0,'{}')", (seq,))
+            db.commit()
+
+    def test_a_retry_after_new_rows_takes_a_fresh_copy(self):
+        for name, script in OLD.items():
+            if name == "prototype":
+                continue  # it has no measurements to add to
+            with self.subTest(name):
+                root = self.folder(script)
                 before = contents(root / "history.db")
+                self.cut_off(root)
+                self.record_as_older_code(root, 2)
+                newer = contents(root / "history.db")
                 open_as_monitor(root)
                 self.assertEqual(before, contents(root / COPY))
+                self.assertTrue((root / RETRY).is_file())
+                self.assertEqual(newer, contents(root / RETRY))
+
+    def test_a_crash_loop_keeps_two_copies_and_the_latest_rows(self):
+        root = self.folder(FIRST)
+        before = contents(root / "history.db")
+        self.cut_off(root)
+        for seq in (2, 3, 4):
+            self.record_as_older_code(root, seq)
+            newer = contents(root / "history.db")
+            self.cut_off(root)
+            self.assertTrue((root / RETRY).is_file())
+            self.assertEqual(newer, contents(root / RETRY))
+        self.assertEqual(before, contents(root / COPY))
+        self.assertEqual([COPY, RETRY], sorted(p.name for p in root.glob("history.before-upgrade*")))
+
+    def test_no_retry_upgrade_without_a_fresh_copy(self):
+        root = self.folder(FIRST)
+        self.cut_off(root)
+        self.record_as_older_code(root, 2)
+        saved, before = (root / COPY).read_bytes(), contents(root / "history.db")
+        with self.assertRaises(sqlite3.Error):
+            open_as_monitor(root, FullDisk)
+        self.assertEqual(before, contents(root / "history.db"))
+        self.assertEqual(saved, (root / COPY).read_bytes())
+
+    def test_a_newer_shape_after_a_cut_off_upgrade_keeps_the_first_copy(self):
+        root = self.folder(FIRST)
+        original = contents(root / "history.db")
+        self.cut_off(root)
+        mark(root / "history.db", 7)  # the mark of some other shape
+        before = contents(root / "history.db")
+        open_as_monitor(root)
+        self.assertEqual(original, contents(root / COPY))
+        self.assertEqual(before, contents(root / RETRY))
+
+    def test_a_lost_copy_is_copied_again(self):
+        root = self.folder(FIRST)
+        self.cut_off(root)
+        self.assertNotEqual(0, mark(root / "history.db"))
+        (root / COPY).unlink()
+        before = contents(root / "history.db")
+        open_as_monitor(root)
+        self.assertEqual(before, contents(root / COPY))
+
+    def test_a_finished_upgrade_clears_the_mark_so_the_next_one_replaces_the_copy(self):
+        root = self.folder(FIRST)
+        open_as_monitor(root)
+        open_as_monitor(root)
+        self.assertEqual(0, mark(root / "history.db"))
+        with closing(sqlite3.connect(root / "history.db")) as db:
+            db.execute("DROP TABLE radio_details")  # a later shape adds something
+        before = contents(root / "history.db")
+        open_as_monitor(root)
+        self.assertEqual(before, contents(root / COPY))
+        self.assertFalse((root / RETRY).exists())
+
+    def test_another_shapes_mark_is_not_cleared(self):
+        # An older version must not forget that a newer upgrade was cut off.
+        root = self.folder()
+        open_as_monitor(root)
+        mark(root / "history.db", 7)
+        open_as_monitor(root)
+        self.assertEqual(7, mark(root / "history.db"))
 
     def test_a_failed_copy_leaves_no_mark(self):
         root = self.folder(FIRST)
@@ -186,7 +258,7 @@ class UpgradeTests(unittest.TestCase):
             open_as_monitor(root, FullDisk)
         self.assertEqual(0, mark(root / "history.db"))
 
-    def keep(self, root, during):
+    def keep(self, root, during, seconds_run=300):
         """Run the keeper on a fake clock with a monitor that never answers.
 
         during(second) runs after each wait. Returns when the monitor was killed.
@@ -212,7 +284,7 @@ class UpgradeTests(unittest.TestCase):
         def sleep(seconds):
             clock[0] += seconds
             during(clock[0] - first, clock[0])
-            if clock[0] - first >= 300:
+            if clock[0] - first >= seconds_run:
                 stop.touch()
 
         lock = SimpleNamespace(settimeout=lambda _: None, accept=lambda: (_ for _ in ()).throw(OSError()))
@@ -238,6 +310,49 @@ class UpgradeTests(unittest.TestCase):
         killed = self.keep(root, during)
         # A full grace period follows the copy, for the upgrade itself.
         self.assertGreaterEqual(killed[0], 150 + serve.GRACE_S)
+
+    def test_a_stalled_copy_does_not_keep_the_monitor_forever(self):
+        root = self.folder()
+        pending = root / "history.before-upgrade.pending"
+
+        def during(second, now):
+            if second <= 10:  # then the copy stops advancing
+                pending.touch()
+                os.utime(pending, (now, now))
+
+        killed = self.keep(root, during, 900)
+        self.assertTrue(killed)
+        self.assertGreaterEqual(killed[0], 120)
+        self.assertLessEqual(killed[0], 600)
+
+    def test_a_long_copy_that_still_advances_is_left_alone(self):
+        root = self.folder()
+        pending = root / "history.before-upgrade.pending"
+
+        def during(second, now):
+            if second % 100 == 0 or second == 5:
+                pending.touch()
+                os.utime(pending, (now, now))
+
+        self.assertEqual([], self.keep(root, during, 1500))
+
+    def test_only_an_advancing_copy_tells_the_keeper_it_is_alive(self):
+        root, alive = self.folder(FIRST + "INSERT INTO trials VALUES('big',0,zeroblob(3000000));"), []
+        pending, began = root / "history.before-upgrade.pending", time.time() - 7200
+
+        class Slow(sqlite3.Connection):
+            def backup(self, target, *, progress=None, **kwargs):
+                def step(status, remaining, total):
+                    for _ in range(2):  # the second call reports no new pages, as when SQLite is busy
+                        os.utime(pending, (time.time() - 3600,) * 2)
+                        progress(status, remaining, total)
+                        alive.append(time.time() - pending.stat().st_mtime < 60)
+
+                super().backup(target, progress=step if progress else None, **kwargs)
+
+        open_as_monitor(root, Slow)
+        self.assertGreater(len(alive), 2)
+        self.assertEqual([True, False] * (len(alive) // 2), alive)
 
     def test_a_copy_left_by_an_earlier_run_does_not_hide_a_hang(self):
         root = self.folder()

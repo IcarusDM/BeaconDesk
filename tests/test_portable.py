@@ -15,7 +15,8 @@ import portable
 import serve
 
 SECRET = b"SYNTHETIC-KEY-MATERIAL"
-ITEMS = {"history.db", "history.before-upgrade.db", "backups/history-0.db", "imagery/10-1-2.jpg", "manuf"}
+ITEMS = {"history.db", "history.before-upgrade.db", "history.before-upgrade.retry.db",
+         "backups/history-0.db", "imagery/10-1-2.jpg", "manuf"}
 opened = []
 watching = [False]
 
@@ -61,6 +62,7 @@ class Portable(unittest.TestCase):
         self.writer.execute("INSERT INTO t VALUES('first')")
         self.writer.execute("INSERT INTO t VALUES('latest')")
         make_db(self.data / "history.before-upgrade.db", "before")
+        make_db(self.data / "history.before-upgrade.retry.db", "retry")
         make_db(self.data / "backups" / "history-0.db", "snapshot")
         (self.data / "imagery").mkdir()
         (self.data / "imagery" / "10-1-2.jpg").write_bytes(b"\xff\xd8synthetic")
