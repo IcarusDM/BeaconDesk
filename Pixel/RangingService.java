@@ -246,11 +246,12 @@ public final class RangingService extends Service {
                 if(scan.getTxPowerLevel()!=Integer.MIN_VALUE)row.put("tx",scan.getTxPowerLevel());
                 android.util.SparseArray<byte[]> makers=scan.getManufacturerSpecificData();
                 org.json.JSONArray ids=new org.json.JSONArray();
-                for(int i=0;i<makers.size() && i<8;i++)ids.put(makers.keyAt(i));
+                for(int i=0;makers!=null && i<makers.size() && i<8;i++)ids.put(makers.keyAt(i));
                 row.put("makers",ids);
                 java.util.Set<ParcelUuid> services=new java.util.LinkedHashSet<>();
                 if(scan.getServiceUuids()!=null)services.addAll(scan.getServiceUuids());
-                services.addAll(scan.getServiceData().keySet());
+                java.util.Map<ParcelUuid,byte[]> data=scan.getServiceData();
+                if(data!=null)services.addAll(data.keySet());
                 org.json.JSONArray uuids=new org.json.JSONArray();
                 for(ParcelUuid uuid:services)if(uuids.length()<12)uuids.put(uuid.toString());
                 row.put("services",uuids);
