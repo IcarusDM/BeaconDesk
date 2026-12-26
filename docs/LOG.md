@@ -129,3 +129,13 @@ Review records: neither aa698f6 nor any of the six commits had one. Checked LOG,
 - Real bugs, all minor, not fixed: a truncated vendor list is saved and never fetched again (`identity.py:18-35`); `IncompleteRead` is not caught (`identity.py:34`); a later table can overwrite the last gateway device's status (`gateway.py:15-20`; worse if the real router page has one, not checked).
 - The check does not block loading `wlanapi`, so a future test that forgot to fake it would scan the real radio. Today's tests all fake it.
 - Not tested: real radios, router, network, vendor download, running server, phone, `tests/smoke.py`, Java.
+
+## R8, clearing the R7 HOLD (2026-12-26)
+
+- Base f4f696c. F3 (48ceccf, merged fb9c669), F1 (386d14f, merged 76e0a0c), S3 (b2a93e7, merged 7bfa3e7). Independent review approved all three. Check: 149 tests passed on the merged 7bfa3e7.
+- F3 (finding 3): `/api/imagery` answers only when `Sec-Fetch-Site` is `same-origin` or `none`, or, if the browser sends no such header, when `Referer` starts with the dashboard URL; otherwise 403 before the cache is looked at. Failed first: with a stand-in that allowed everything, 7 failures. The handler test reads `monitor.py` as text. Relies on browser behaviour not tried in a real browser. Python: live from the next monitor start, not at merge. An old browser that strips referrers would lose the dashboard's tiles.
+- F3 left over, minor: another page can open the dashboard's map in a window, which then loads tiles for its own view (the page learns nothing); a tile link opened from outside the browser fetches that tile.
+- F1 (finding 1): null checks on manufacturer and service data. Source tests failed first (2 failures). Java not compiled; reaches the phone only with a build and install (owner).
+- S3: the check raises on loading `wlanapi` by any name form tried. Failed first on the old `check.py` (33 failures, and 3 errors for `C:wlanapi.dll`, which Windows cannot resolve); that run loaded the real DLL without calling it. Bypasses remain: an already loaded handle, `LoadLibraryW` directly, another DLL importing it.
+- Finding 2 (screen-off scanning) is still open, so phone behaviour in the reviewed range is not cleared.
+- Not tested: real browser, running server, real aiohttp, Java, phone, `tests/smoke.py`.

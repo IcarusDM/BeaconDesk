@@ -38,12 +38,12 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | S2 | proposed | Rotate `monitor.log` while running, not only at monitor start. | Core | nothing |
 | M1 | proposed | Offline UI tests in `tests/ui/`; today the dashboard scripts are only syntax-checked. | Map | nothing |
 | G3 | proposed | Review `5c73645..aa698f6` (the rebuild), which has no review record. | Core | nothing |
-| F1 | doing | Null checks in the phone's BLE batch (R7 finding 1). | Core | phone build: owner |
+| F1 | integrated | Null checks in the phone's BLE batch (R7 finding 1). | Core | phone build: owner |
 | F2 | proposed | Check and fix BLE scanning with the screen off (finding 2). | Core | phone test: owner |
-| F3 | doing | Refuse cross-site imagery requests (finding 3). | Core | nothing |
+| F3 | integrated | Refuse cross-site imagery requests (finding 3). | Core | nothing |
 | F4 | proposed | Speed up or bound the map solver (finding 4). | Map | nothing |
 | F5 | proposed | Small Windows Location moves must not reset the walking guide (finding 5). | Core | nothing |
 | F6 | proposed | Findings 6, 7, 9, 10. | Core | phone parts: owner |
 | F7 | proposed | Finding 8, clicked PC position. | Map | nothing |
-| S3 | proposed | The check refuses to load `wlanapi` (raise on the `ctypes.dlopen` event for that name only). | Core | nothing |
+| S3 | integrated | The check refuses to load `wlanapi` (raise on the `ctypes.dlopen` event for that name only). | Core | nothing |
 | F8 | proposed | Vendor list bugs in `identity.py` and the last-device status bug in `gateway.py`, plus the minor R7 test gaps. | Core | nothing |

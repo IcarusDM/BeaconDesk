@@ -18,4 +18,4 @@ The project is LemonSPY/BeaconDesk (private). Start at the repository root.
 
 ## Next action
 
-R7 is done: G1 merged (da99da5), G2 recorded in [LOG](LOG.md) with a HOLD on code that is already live. The Director chooses the next round; the Core lead suggests F3, then F1 and S3 (none needs the owner to write; F1 needs the owner to build the phone app), then G3. Findings 4 and 8 belong to the Map & dashboard lead. Question 4 below is new.
+R8 is done: F3, F1 and S3 merged and recorded in [LOG](LOG.md). F3 takes effect at the next monitor start. F1 is source only: building and installing the phone app needs the owner's yes. The Core lead suggests D1, then G3. Finding 2 (question 4) is still open; findings 4 and 8 belong to the Map & dashboard lead.
