@@ -166,6 +166,16 @@ class Link(unittest.TestCase):
                 finish(self.pixel.phone(request))
         self.assertEqual([], self.batches)
 
+    def test_damaged_pc_key_lets_nobody_in(self):
+        for damaged in ("", KEY[:4]):
+            self.pixel.secret = damaged
+            for request in (Request(self.body), Request(self.body, X_Receiver=damaged)):
+                with self.assertRaises(Forbidden):
+                    finish(self.pixel.phone(request))
+            with self.assertRaises(Forbidden):
+                finish(self.pixel.hello(Request(X_Nonce=NONCE)))
+        self.assertEqual([], self.batches)
+
     def test_installed_phone_build_still_connects(self):
         reply = finish(self.pixel.phone(Request(self.body, X_Receiver=KEY)))
         self.assertEqual(7, json.loads(reply.body)["ack"])

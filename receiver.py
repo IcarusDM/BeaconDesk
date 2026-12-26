@@ -63,6 +63,9 @@ class Receiver:
         return hmac.new(self.secret.encode(),b"\n".join(parts),hashlib.sha256).hexdigest()
 
     def nonce(self, request):
+        # A damaged key file must not become a guessable or empty key.
+        if not re.fullmatch("[a-f0-9]{48}",self.secret):
+            raise web.HTTPForbidden()
         value=request.headers.get("X-Nonce","")
         return value.encode() if re.fullmatch("[a-f0-9]{32}",value) else None
 
