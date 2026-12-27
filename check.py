@@ -24,6 +24,10 @@ def main():
         subjects = [root / n for n in ("patterns.py", "positioning.py", "atlas.py", "wifi_info.py", "inventory.py", "library.py", "receiver.py", "monitor.py", "serve.py", "portable.py", "server.py", "gateway.py", "collectors.py", "airwaves.py", "identity.py")]
         subjects += [root / "Pixel" / n for n in ("connect.py", "AndroidManifest.xml", "Build.ps1")]
         subjects += sorted((root / "Pixel").glob("*.java"))
+        # Globs, so a tree without these files still checks. Source text only, never built output.
+        subjects += sorted(root.glob("locate.py"))
+        subjects += sorted(p for p in (root / "Beacon").rglob("*") if p.suffix in (".java", ".xml", ".ps1")
+                           and "build" not in p.relative_to(root / "Beacon").parts)
         for source in [*subjects, *sorted((root / "tests").rglob("test_*.py"))]:
             if source.is_symlink() or not source.resolve().is_relative_to(root):
                 raise SystemExit("Unsafe fixture path")
