@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import java.security.SecureRandom
@@ -101,6 +103,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) // addresses are on screen
         val preferences = getSharedPreferences("ranger", Context.MODE_PRIVATE)
         nodeId = preferences.getString("node_id", null)
             ?: String.format(Locale.US, "bd-%08x", SecureRandom().nextInt()).also {
@@ -341,7 +344,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 OutlinedTextField(host, { host = it }, label = { Text("Collector address (private)") }, enabled = link == null)
                 OutlinedTextField(port, { port = it }, label = { Text("Port") }, enabled = link == null)
                 OutlinedTextField(keyText, { keyText = it }, label = { Text("Shared key (hex)") },
-                    visualTransformation = PasswordVisualTransformation(), enabled = link == null)
+                    visualTransformation = PasswordVisualTransformation(), enabled = link == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
                 Button({ if (link == null) startLive() else { stopLive(); message = "Stopped" } }) {
                     Text(if (link == null) "Start live" else "Stop")
                 }

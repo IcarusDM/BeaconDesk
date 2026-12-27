@@ -84,6 +84,12 @@ class RangerTests(unittest.TestCase):
         for rule in ("a == 127", "a == 10", "b in 16..31", "a == 192 && b == 168"):
             self.assertIn(rule, code("Core.kt"))
 
+    def test_key_field_and_screen_are_protected(self):
+        ui = code("MainActivity.kt")
+        field = ui[ui.index("OutlinedTextField(keyText"):][:400]
+        self.assertIn("KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)", field)
+        self.assertIn("window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)", ui)
+
     def test_still_gate_constants(self):
         core = code("Core.kt")
         for name, value in (("STILL_SECONDS", "0.8"), ("DWELL_SECONDS", "6.0"), ("STILL_ACCEL", "0.25"),
