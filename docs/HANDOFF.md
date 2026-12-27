@@ -2,6 +2,13 @@
 
 The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository root.
 
+## Owner-approved actions (2026-12-27)
+
+- Owner's words, in the Director's chat: "I approve these three, one at a time, and ask me when you need me at the TV or with the phone": (1) question 10: compile, sign and install the new Ranger, forward port 18872, create the collector's key file, run `collector.py`; (2) question 3: the map field test; (3) question 2: a real export and restore, "You may stop and restart the server for it. Keep the old data with --set-aside, delete nothing, and don't upload the copy." And: "This does not start new development cycles."
+- (1) done up to the owner's try at the TV. Built from b77411a (offline, detached worktree `../bd-work/ranger-build`), signed with the Ranger debug key, same certificate as the earlier APK, installed on the Pixel (2026-12-27 04:13 PC time), port 18872 forwarded. A collector started at 02:23 from older code was stopped and the current one started from this chat; its list holds 15 devices. The key file `D:\BeaconDeskBuild\collector.key` already existed and was reused, not read.
+- Not yet tried: the app on the phone, the list exchange, a calibration.
+- (2) and (3) not started.
+
 ## R17, F19 (2026-12-27)
 
 - Cost card (before the round): about 2% of the 5-hour window and under 1% of the weekly window, 10 minutes, no owner time, confidence high. Usage at 09:48Z: 5-hour 18%, weekly 11%. Fits.
