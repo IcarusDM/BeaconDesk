@@ -434,6 +434,153 @@ class Loop(unittest.TestCase):
         self.assertTrue(deaf.closed)
 
 
+HELLO = {"hello": 1, "node_id": "bd-0a1b2c3d"}
+LIST = (("wifi", "02:00:00:00:00:0A"), ("ble", "bd-00000001"))
+
+
+def hello(number=0, **changes):
+    data = HELLO | {"t_ms": NOW} | changes
+    return seal(KEY, number.to_bytes(16, "big"), json.dumps(data, separators=(",", ":")).encode())
+
+
+def opened(message, key=KEY):
+    """The phone's side of a PC message: (frame payload) -> plaintext object, or None."""
+    enc, mac = c._mac(key, b"beacon-down-enc"), c._mac(key, b"beacon-down-mac")
+    found = c.unseal(enc, mac, message, b"BDT1")
+    return None if found is None else json.loads(found[1])
+
+
+def payload(sent):
+    """The payload of one unmasked server frame."""
+    assert sent[0] == 0x82 and not sent[1] & 0x80
+    if sent[1] == 126:
+        assert len(sent) == 4 + int.from_bytes(sent[2:4], "big")
+        return sent[4:]
+    assert len(sent) == 2 + sent[1]
+    return sent[2:]
+
+
+class Targets(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.collector = self.clock.make()
+        self.collector.targets = LIST
+        self.session = c.WebSocket(self.collector)
+        self.session.feed(REQUEST)
+
+    def test_hello_gets_the_list_bound_to_it(self):
+        sent = self.session.feed(masked(hello(7)))
+        self.assertEqual({"re": (7).to_bytes(16, "big").hex(), "targets": [list(t) for t in LIST]},
+                         opened(payload(sent)))
+        self.assertIsNone(opened(payload(sent), bytes(16)))
+        self.assertEqual((1, 1, 0), (self.session.kept, self.collector.counts["hello"],
+                                     self.collector.counts["accepted"]))
+        self.assertEqual({}, self.collector.recent())
+
+    def test_nothing_is_sent_to_a_peer_without_the_key(self):
+        forged = seal(bytes(16), bytes(16), json.dumps(HELLO | {"t_ms": NOW}).encode())
+        for message in (forged, hello(1, t_ms=NOW - 1), hello(2, hello=2), hello(3, hello=True),
+                        hello(4, node_id="x"), hello(5, extra=1), packet(6)):
+            self.assertEqual(b"", self.session.feed(masked(message)))
+        self.assertEqual(c.frame(10, b""), self.session.feed(masked(b"", opcode=9)))
+
+    def test_a_replayed_hello_gets_nothing(self):
+        self.assertTrue(self.session.feed(masked(hello())))
+        other = c.WebSocket(self.collector)
+        other.feed(REQUEST)
+        self.assertEqual(b"", other.feed(masked(hello())))
+        self.assertEqual(1, self.collector.counts["replay"])
+
+    def test_one_reply_for_hellos_that_arrive_together(self):
+        sent = self.session.feed(b"".join(masked(hello(n)) for n in range(40)))
+        self.assertEqual((39).to_bytes(16, "big").hex(), opened(payload(sent))["re"])
+
+    def test_directions_cannot_be_reflected(self):
+        down = payload(self.session.feed(masked(hello())))
+        self.assertEqual(b"BDT1", down[:4])
+        for reflected in (down, b"BDB1" + down[4:]):
+            self.assertFalse(self.collector.handle(reflected))
+        self.assertEqual(2, self.collector.counts["bad_packet"])
+        self.assertIsNone(opened(hello(9)))
+        self.assertIsNone(opened(b"BDT1" + hello(9)[4:]))
+
+    def test_the_list_is_bounded(self):
+        self.collector.targets = tuple(("wifi", f"02:00:00:00:00:{n:02X}") for n in range(40))
+        down = payload(self.session.feed(masked(hello())))
+        self.assertEqual(c.MAX_TARGETS, len(opened(down)["targets"]))
+        self.assertLessEqual(len(down), c.MAX_MESSAGE)
+
+    def test_no_list_yet_is_said_with_an_empty_one(self):
+        self.collector.targets = ()
+        self.assertEqual([], opened(payload(self.session.feed(masked(hello()))))["targets"])
+
+
+class Scanning(unittest.TestCase):
+    def test_strongest_fifteen_once_each(self):
+        heard = [("wifi", f"02:00:00:00:00:{n:02x}", -90 + n) for n in range(20)]
+        heard += [("wifi", "02:00:00:00:00:00", -20), ("ble", "02:00:00:00:00:13", -30),
+                  ("ble", "02:00:00:00:00:99", 0), ("ble", "nonsense", -10), ("gps", "02:00:00:00:00:01", -10)]
+        found = c.rank(heard)
+        self.assertEqual(15, len(found))
+        self.assertEqual((("wifi", "02:00:00:00:00:00"), ("ble", "02:00:00:00:00:13")), found[:2])
+        self.assertNotIn(("wifi", "02:00:00:00:00:01"), found)
+        self.assertEqual(len(found), len(set(found)))
+
+    def test_a_radio_that_is_unavailable_is_named_and_the_other_used(self):
+        def wifi(request=False):
+            return [("wifi", "02:00:00:00:00:01", -50)]
+
+        def ble():
+            raise ImportError("secret 02:00:00:00:00:02")
+
+        found, missing = c.scan(wifi, ble, pause=lambda s: None)
+        self.assertEqual((("wifi", "02:00:00:00:00:01"),), found)
+        self.assertEqual(["Bluetooth (ImportError)"], missing)
+        found, missing = c.scan(mock.Mock(side_effect=OSError), lambda: [], pause=lambda s: None)
+        self.assertEqual(((), ["Wi-Fi (OSError)"]), (found, missing))
+
+    def test_wifi_rows_become_recent_addresses(self):
+        rows = [(bytes.fromhex("0200000000ab"), "name", 5180, -40, 1000.0, b"", {}),
+                (bytes.fromhex("0200000000cd"), "old", 5180, -40, 900.0, b"", {})]
+        with mock.patch("airwaves.sample", return_value=(rows, None)) as sample, \
+                mock.patch.object(c.time, "time", return_value=1010.0):
+            self.assertEqual([("wifi", "02:00:00:00:00:AB", -40)], c.scan_wifi(True))
+        sample.assert_called_once_with(True)
+
+    def test_ble_is_read_through_bleak_and_beacons_by_their_id(self):
+        def advert(rssi, makers=()):
+            return None, SimpleNamespace(rssi=rssi, manufacturer_data=dict(makers))
+
+        class Scanner:
+            @staticmethod
+            async def discover(timeout, return_adv):
+                return {"02:00:00:00:00:01": advert(-60),
+                        "02:00:00:00:00:02": advert(-70, {0xFFFF: b"BD\x01\x0a\x1b\x2c\x3d"})}
+
+        def run(coroutine):
+            try:
+                coroutine.send(None)
+            except StopIteration as done:
+                return done.value
+
+        with mock.patch.dict("sys.modules", {"bleak": SimpleNamespace(BleakScanner=Scanner)}), \
+                mock.patch("asyncio.run", run):
+            self.assertEqual([("ble", "02:00:00:00:00:01", -60), ("ble", "bd-0a1b2c3d", -70)], c.scan_ble())
+
+    def test_the_last_list_is_kept_and_only_counts_are_printed(self):
+        collector = Clock().make()
+        results = [(LIST, []), ((), ["Wi-Fi (OSError)"])]
+        stop = SimpleNamespace(is_set=lambda: not results, wait=lambda s: None)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            c.keep_scanning(collector, stop, lambda: results.pop(0))
+        self.assertEqual(LIST, collector.targets)
+        self.assertNotIn("02:00", out.getvalue())
+        self.assertNotIn("bd-", out.getvalue())
+        self.assertIn("targets=2", out.getvalue())
+        self.assertIn("Wi-Fi (OSError)", out.getvalue())
+
+
 class Command(unittest.TestCase):
     def run_main(self, *argv):
         out = io.StringIO()

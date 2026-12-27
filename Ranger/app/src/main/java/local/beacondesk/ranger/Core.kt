@@ -2,6 +2,7 @@ package local.beacondesk.ranger
 
 import java.net.InetAddress
 import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 import javax.crypto.Mac
@@ -47,7 +48,7 @@ fun estimateFeet(radio: String, rssi: Int, calibrated: Double?): Pair<Double, Do
 }
 
 /** One corner capture, with the rules of StillGate in calibrate.py. */
-class StillGate(private val minPackets: Int = MIN_PACKETS) {
+class StillGate(private val minPackets: Int = MIN_PACKETS, private val stillSeconds: Double = STILL_SECONDS) {
     enum class State { SETTLING, CAPTURING, PASSED, FAILED, ABORTED }
 
     var state = State.SETTLING
@@ -77,7 +78,7 @@ class StillGate(private val minPackets: Int = MIN_PACKETS) {
                 since = null
             } else if (from == null || dt > MAX_SAMPLE_GAP) {
                 since = t
-            } else if (t - from >= STILL_SECONDS - 1e-9) {
+            } else if (t - from >= stillSeconds - 1e-9) {
                 state = State.CAPTURING
                 start = t
             }
@@ -103,6 +104,8 @@ class StillGate(private val minPackets: Int = MIN_PACKETS) {
 
     companion object {
         const val STILL_SECONDS = 0.8
+        /** A corner restarted after movement or too few packets. calibrate.py has no such shortcut. */
+        const val RESCAN_STILL_SECONDS = 0.3
         const val DWELL_SECONDS = 6.0
         const val STILL_ACCEL = 0.25
         const val STILL_RATE = 0.12
@@ -114,27 +117,70 @@ class StillGate(private val minPackets: Int = MIN_PACKETS) {
     }
 }
 
+private fun hmac(key: ByteArray): Mac =
+    Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }
+
+private fun derived(key: ByteArray, label: String): Mac = hmac(hmac(key).doFinal(label.toByteArray()))
+
+private fun crypt(encrypt: Mac, nonce: ByteArray, data: ByteArray): ByteArray {
+    val out = ByteArray(data.size)
+    var stream = ByteArray(0)
+    for (i in data.indices) {
+        if (i % 32 == 0) {
+            encrypt.update(nonce)
+            stream = encrypt.doFinal(ByteBuffer.allocate(4).putInt(i / 32).array())
+        }
+        out[i] = (data[i].toInt() xor stream[i % 32].toInt()).toByte()
+    }
+    return out
+}
+
+/** Largest message taken from the PC, and most devices in its list. */
+const val MAX_REPLY = 1024
+const val MAX_TARGETS = 15
+
+/** How a device on the PC's list is matched: radio and address, any case. RTT counts as Wi-Fi. */
+fun targetKey(radio: String, addr: String): String =
+    (if (radio == "rtt") "wifi" else radio) + " " + addr.lowercase(Locale.ROOT)
+
+/** Asks the PC for its list, sealed like any packet. */
+fun helloJson(nodeId: String, tMs: Long): String = """{"hello":1,"node_id":"$nodeId","t_ms":$tMs}"""
+
+private val REPLY = Regex("""\{"re":"([0-9a-f]{32})","targets":\[(.*)\]\}""")
+private val ENTRY = Regex("""\["(ble|wifi)","([0-9A-F]{2}(?::[0-9A-F]{2}){5}|bd-[0-9a-f]{8})"\]""")
+
+/**
+ * The PC's messages: "BDT1" | nonce(16) | ciphertext | tag(32), with their own keys so that a
+ * packet of ours sent back is refused. Use from one thread.
+ */
+class Downlink(key: ByteArray) {
+    private val encrypt = derived(key, "beacon-down-enc")
+    private val authenticate = derived(key, "beacon-down-mac")
+
+    /** (the nonce, in hex, of the hello it answers, the listed target keys), else null. */
+    fun open(message: ByteArray): Pair<String, Set<String>>? {
+        if (message.size !in 52..MAX_REPLY || !message.copyOf(4).contentEquals("BDT1".toByteArray())) return null
+        val signed = message.copyOf(message.size - 32)
+        val tag = message.copyOfRange(message.size - 32, message.size)
+        if (!MessageDigest.isEqual(tag, authenticate.doFinal(signed))) return null
+        val plain = crypt(encrypt, signed.copyOfRange(4, 20), signed.copyOfRange(20, signed.size))
+        val (answered, list) = REPLY.matchEntire(plain.toString(Charsets.UTF_8))?.destructured ?: return null
+        val entries = ENTRY.findAll(list).toList()
+        if (entries.size > MAX_TARGETS || entries.joinToString(",") { it.value } != list) return null
+        return answered to entries.map { targetKey(it.groupValues[1], it.groupValues[2]) }.toSet()
+    }
+}
+
 /** "BDB1" | nonce(16) | ciphertext | tag(32), as docs/BEACON.md. Use from one thread. */
 class Packet(key: ByteArray) {
     private val random = SecureRandom()
-    private val encrypt = hmac(hmac(key).doFinal("beacon-enc".toByteArray()))
-    private val authenticate = hmac(hmac(key).doFinal("beacon-mac".toByteArray()))
-
-    private fun hmac(key: ByteArray): Mac =
-        Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }
+    private val encrypt = derived(key, "beacon-enc")
+    private val authenticate = derived(key, "beacon-mac")
 
     fun seal(json: String): ByteArray {
         val plain = json.toByteArray(Charsets.UTF_8)
         val nonce = ByteArray(16).also { random.nextBytes(it) }
-        val body = ByteArray(plain.size)
-        var stream = ByteArray(0)
-        for (i in plain.indices) {
-            if (i % 32 == 0) {
-                encrypt.update(nonce)
-                stream = encrypt.doFinal(ByteBuffer.allocate(4).putInt(i / 32).array())
-            }
-            body[i] = (plain[i].toInt() xor stream[i % 32].toInt()).toByte()
-        }
+        val body = crypt(encrypt, nonce, plain)
         val signed = "BDB1".toByteArray() + nonce + body
         return signed + authenticate.doFinal(signed)
     }

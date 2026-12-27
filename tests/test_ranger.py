@@ -89,7 +89,74 @@ class RangerTests(unittest.TestCase):
         retry = ui[ui.index("private fun retry("):ui.index("private fun passed()")]
         self.assertIn("records[corner].clear()", retry)
         self.assertNotIn("send", retry)
-        self.assertIn("IDLE_MS", code("Link.kt"))
+        # Hellos keep the connection inside the collector's idle limit.
+        keep = int(re.search(r"KEEP_MS = ([\d_]+)L", code("Link.kt")).group(1))
+        self.assertLess(keep, collector.IDLE_S * 1000)
+
+    def test_hello_template_is_what_the_collector_answers(self):
+        core = code("Core.kt")
+        template = re.search(r'fun helloJson\(.*?"""(\{.*?\})"""', core, re.S).group(1)
+        plain = template.replace("$nodeId", "bd-0a1b2c3d").replace("$tMs", "1700000000000")
+        key = bytes(range(16))
+        now = [1699999900000]
+        taker = collector.Collector(key, clock=lambda: now[0], monotonic=lambda: 0.0)
+        now[0] = 1700000000000
+        taker.targets = (("ble", "bd-0a1b2c3d"), ("wifi", "02:00:00:00:00:AB"))
+        nonce, hello = taker.take(seal(key, bytes(16), plain.encode()))
+        self.assertTrue(hello)
+        # The app's own patterns read what the collector writes.
+        reply = re.search(r'val REPLY = Regex\("""(.*?)"""\)', core).group(1)
+        entry = re.search(r'val ENTRY = Regex\("""(.*?)"""\)', core).group(1)
+        down = collector.unseal(*(collector._mac(key, label) for label in (b"beacon-down-enc", b"beacon-down-mac")),
+                                taker.listing(nonce), b"BDT1")[1].decode()
+        answered, listed = re.fullmatch(reply, down).groups()
+        self.assertEqual(nonce.hex(), answered)
+        self.assertEqual([("ble", "bd-0a1b2c3d"), ("wifi", "02:00:00:00:00:AB")], re.findall(entry, listed))
+        taker.targets = ()
+        down = collector.unseal(*(collector._mac(key, label) for label in (b"beacon-down-enc", b"beacon-down-mac")),
+                                taker.listing(nonce), b"BDT1")[1].decode()
+        self.assertEqual("", re.fullmatch(reply, down).group(2))
+
+    def test_the_list_is_verified_and_bounded(self):
+        core = code("Core.kt")
+        for text in ('"beacon-down-enc"', '"beacon-down-mac"', '"BDT1"', "MessageDigest.isEqual",
+                     "const val MAX_REPLY = 1024\n", "const val MAX_TARGETS = 15\n"):
+            self.assertIn(text, core)
+        link = code("Link.kt")
+        self.assertIn("MAX_REPLY", link)
+        self.assertNotIn("available()", link)
+        self.assertIn("0x82", link[link.index("private fun receive("):])
+
+    def test_only_listed_addresses_are_recorded_and_sent(self):
+        ui = code("MainActivity.kt")
+        heard = ui[ui.index("private fun heard("):ui.index("private fun send(record")]
+        self.assertLess(heard.index("listed(record)"), heard.index("records[corner].add(record)"))
+        sending = ui[ui.index("private fun send(record"):ui.index("private fun wire(")]
+        self.assertIn("if (!listed(record)) return", sending)
+        self.assertIn("targetKey(record.radio, record.addr) in targets", ui)
+        self.assertIn("enabled = gate == null && screen != null && targets.isNotEmpty()", ui)
+        # A list that arrives during a calibration waits for the next one.
+        self.assertIn("if (gate == null && done.none { it }) targets = list", ui)
+        self.assertIn("of the PC's ${targets.size} devices", ui)
+        self.assertIn("Too few packets", ui)
+
+    def test_a_rescan_starts_itself(self):
+        ui = code("MainActivity.kt")
+        retry = ui[ui.index("private fun retry("):ui.index("private fun passed()")]
+        self.assertIn("gate = StillGate(stillSeconds = StillGate.RESCAN_STILL_SECONDS)", retry)
+        self.assertIn("vibrate", retry)
+        start = ui[ui.index("private fun startCorner("):ui.index("private fun retry(")]
+        self.assertIn("gate = StillGate()", start)
+
+    def test_bottom_corners_are_scanned_upside_down(self):
+        ui = code("MainActivity.kt")
+        self.assertIn("SCREEN_ORIENTATION_REVERSE_PORTRAIT", ui)
+        self.assertIn("&& shown < 2 &&", ui)
+        self.assertIn("Phone upside down, its top edge resting on the floor", ui)
+        self.assertIn("if (which < 2) at.y - phone.height else at.y", ui)
+        # A turn must not restart the activity and lose the calibration.
+        activity = ET.parse(MAIN / "AndroidManifest.xml").getroot().find("application/activity")
+        self.assertIn("orientation", activity.get(ANDROID + "configChanges").split("|"))
 
     def test_seal_labels_and_order(self):
         core = code("Core.kt")
@@ -116,7 +183,8 @@ class RangerTests(unittest.TestCase):
         core = code("Core.kt")
         for name, value in (("STILL_SECONDS", "0.8"), ("DWELL_SECONDS", "6.0"), ("STILL_ACCEL", "0.25"),
                             ("STILL_RATE", "0.12"), ("ABORT_ACCEL", "0.45"), ("ABORT_RATE", "0.25"),
-                            ("ABORT_METRES", "0.05"), ("MAX_SAMPLE_GAP", "0.25"), ("MIN_PACKETS", "10")):
+                            ("ABORT_METRES", "0.05"), ("MAX_SAMPLE_GAP", "0.25"), ("MIN_PACKETS", "10"),
+                            ("RESCAN_STILL_SECONDS", "0.3")):
             self.assertIn(f"const val {name} = {value}\n", core)
         self.assertIn("glide += accel * dt * DWELL_SECONDS", core)
         ui = code("MainActivity.kt")
