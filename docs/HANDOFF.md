@@ -2,6 +2,12 @@
 
 The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository root.
 
+## R15, first Director cycle under one gatekeeper (2026-12-27)
+
+- Cost card (before the round): about 3% of the 5-hour window and 1% of the weekly window, 20 minutes, no owner time, confidence medium. Usage at 09:37Z: 5-hour 14%, weekly 10%. Fits.
+- Scope: F17 only, one builder and one reviewer, no lead. Files: `server.py`, `tests/test_location.py`. No overlap with R13/R14.
+- HQ git blocks were installed in the main checkout on 2026-12-27 by the Board Chair, from HQ 27b4115 (ROADMAP H1). Found while trying them on Windows: without the flag, `main` can still be moved back to any commit already on `origin/main`.
+
 ## State at 2026-12-26
 
 - `main` was `3a0ddb4` before the agent chain was set up. Phone app source is 1.10 (versionCode 12). What is installed on the phone was not checked.
