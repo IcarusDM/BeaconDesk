@@ -2,7 +2,7 @@
 
 A thin Android app (`Beacon/`, package `local.beacondesk.beacon`) that turns a device into a BLE beacon and a listener, and sends what it hears to the PC. Solving and tuning belong on the PC.
 
-**State: source only.** The Java has not been compiled, and nothing has been built, installed or run on any device. The PC collector ([COLLECTOR.md](COLLECTOR.md)) listens on the PC only; there is no LAN listener, so the beacon's Wi-Fi packets do not reach it yet.
+**State: source only.** The Java compiles against android-35 (2026-12-27), but no APK has been built, installed or run. The PC collector ([COLLECTOR.md](COLLECTOR.md)) listens on the PC only; there is no LAN listener, so the beacon's Wi-Fi packets do not reach it yet.
 
 ## Setup (after an owner-approved build and install)
 
