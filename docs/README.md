@@ -63,4 +63,4 @@ Drag to pan. Use the wheel, arrows, fit and zoom controls. In **Layers**, enable
 
 ## Working with agents
 
-Open a chat at the repository root; [DIRECTOR.md](../DIRECTOR.md) runs it. Rules are in [CLAUDE.md](../CLAUDE.md), current goals in [NEXT](NEXT.md), releases in [RELEASE](RELEASE.md). `check.py` needs Node 22.13 or later.
+Open a chat at the repository root and say "get to work on BeaconDesk"; [CHAIR.md](../CHAIR.md) starts the [Director](../DIRECTOR.md). Rules are in [CLAUDE.md](../CLAUDE.md), current goals in [NEXT](NEXT.md), releases in [RELEASE](RELEASE.md). `check.py` needs Node 22.13 or later.

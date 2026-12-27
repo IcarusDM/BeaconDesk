@@ -1,6 +1,6 @@
 # Handoff
 
-The project is LemonSPY/BeaconDesk (private). Start at the repository root.
+The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository root.
 
 ## State at 2026-12-26
 

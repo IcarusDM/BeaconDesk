@@ -6,7 +6,7 @@ A background agent of the [Director](DIRECTOR.md), for one round with a fresh co
 
 `atlas.py`, `positioning.py`, `patterns.py`, `atlas.js`, `atlas.css`, `dashboard.js`, `dashboard.css`, `index.html`, `tests/test_atlas.py`, `tests/test_patterns.py`, `tests/test_positioning.py`, `tests/smoke.py`, `tests/ui/`, and `docs/MAP.md`.
 
-The Core lead owns everything else: storage, API, phone app, `check.py` and the record. Send contract needs (field names, units, compatibility) up to the Director before screen work starts.
+The Core lead owns storage, API, phone app and `check.py`; the Director keeps the record. Send contract needs (field names, units, compatibility) up to the Director before screen work starts.
 
 ## May without asking
 
@@ -20,6 +20,8 @@ The Core lead owns everything else: storage, API, phone app, `check.py` and the 
 - Run the server, the phone app, `adb`, `tests\smoke.py` or anything else on the "Ask the owner first" list. `smoke.py` needs Playwright and Chrome; ask through the Director.
 
 ## Round
+
+Before starting any agent, look for `hq-stop` in the folder `git rev-parse --git-common-dir` names; if it is there, start nothing and report. Build a `ready/*` branch in its own worktree (`git worktree add -b <branch> ../bd-work/<round>-ready main`). Before you end, remove your own worktrees that hold nothing uncommitted or ignored.
 
 Builders get one task each with exact files and a done test, a branch `build/bd-<round>-<id>`, a worktree `../bd-work/<round>-<id>` and a scratch folder `../bd-scratch/<round>-<id>`. You may write a small task yourself; then a reviewer always reads it. Read every whole diff. Run `python -I -S -B check.py`, not piped. A bug fix needs a test that failed first. A reviewer reads anything touching privacy, networking (including map tile requests), security or releases. Check late pages, playback gaps, device switches and export ownership with made-up data.
 
