@@ -1,6 +1,6 @@
 # TV four-corner calibration
 
-`calibrate.py` is a pure module: screen size, a stillness gate and anchor positions from readings taken with the phone at the four screen corners. It uses `locate.solve` (see [LOCATE.md](LOCATE.md)). Nothing calls it yet.
+`calibrate.py` is a pure module: screen size, a stillness gate and anchor positions from readings taken with the phone at the four screen corners. It uses `locate.solve` (see [LOCATE.md](LOCATE.md)). `collector.py`'s `anchors()` calls it; nothing shows the result yet.
 
 ## Frame
 
