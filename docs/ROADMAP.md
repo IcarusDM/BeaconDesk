@@ -58,7 +58,8 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | F14 | proposed | The phone never clears a stored home point, so its guide stays on it when the server stops sending one (R11 review). | Core | phone parts: owner |
 | F15 | proposed | No test would catch `accuracy` or the time-usable flag being dropped from the F4 solver cache key (Map lead). | Map | nothing |
 | F16 | proposed | No test would notice the "Use automatic location" button missing from `index.html` (Map lead). | Map | nothing |
-| F17 | proposed | R12 review, minor: `parse_location` does not catch `OverflowError`, so a huge number from Windows Location would end the `locate` task. | Core | nothing |
+| F17 | integrated | R12 review, minor: `parse_location` does not catch `OverflowError`, so a huge number from Windows Location would end the `locate` task. | Core | nothing |
 | F18 | proposed | R12 review, minor: a good vendor download is dropped if it cannot be written; the "incomplete local copy" status is shown nowhere; the 10,000-entry and final-newline rules are unchecked against the real list. | Core | checking the real list: owner |
+| F19 | proposed | R15 review, from reading code only: if `getmac` output cannot be decoded, `server.parse_addresses` gets None and the `locate` task ends before its first fix. | Core | nothing |
 | H1 | integrated | HQ git blocks installed in the main checkout and tried on Windows (2026-12-27, HQ 27b4115). Without the flag, `main` can still be moved back to a commit already on `origin/main`. | Director | nothing |
 | H2 | proposed | Check what each chat app supports: nested lead chats, renaming, closing and ignoring input. | Director | nothing |

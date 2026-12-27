@@ -202,3 +202,8 @@ Covered: the changed Python, new dashboard files, changed tests, deleted `presen
 - F13 still open: a good held fix can outlast a real move while later fixes are rough, and the held fix is lost at a monitor start.
 - Python applies at the next monitor start; the keeper's new wait only after a keeper restart (owner).
 - Not tested: real or large database, copy and flush time, full disk, real keeper and monitor, running server, real vendor list and router page, Windows Location, phone, radios, `tests/smoke.py`, Java.
+
+## R15, F17 (2026-12-27)
+
+- First cycle under one gatekeeper. Builder 612164a, one reviewer, merged through `alpha-latest` as ac58f6c and pushed. 346 Python tests and the dashboard checks passed.
+- The HQ git blocks were in place: commits, the merge and the push on `main` went through with the Director's flag. A refusal without the flag was not tried in this cycle.

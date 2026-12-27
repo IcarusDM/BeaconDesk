@@ -33,6 +33,10 @@ Left: try the Ranger app and collector; package and install the beacon (ask); de
 
 Spec notes: TV plane axes are x right, y up, z out into the room; keep z >= 0. W = D*16/sqrt(337)/12 ft, H = D*9/sqrt(337)/12 ft. RSSI distances are estimates and always carry their uncertainty.
 
+## R15 (2026-12-27)
+
+F17 done. Next: check, review and merge `ready/core-R14-targets`, after the Board Chair has checked R15.
+
 ## Before R13
 
 Paused after R12 (merged at fc542c5). What matters next waits on the owner: see "Waiting on the owner" in [HANDOFF](HANDOFF.md). Without the owner, only small items remain (F17, F18 and the other minor entries in [ROADMAP](ROADMAP.md)). The first weekly release is due 2027-01-03.
