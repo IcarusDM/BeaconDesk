@@ -25,7 +25,7 @@ def main():
         subjects += [root / "Pixel" / n for n in ("connect.py", "AndroidManifest.xml", "Build.ps1")]
         subjects += sorted((root / "Pixel").glob("*.java"))
         # Globs, so a tree without these files still checks. Source text only, never built output.
-        subjects += sorted(root.glob("locate.py"))
+        subjects += sorted(root.glob("locate.py")) + sorted(root.glob("calibrate.py")) + sorted(root.glob("collector.py"))
         subjects += sorted(p for p in (root / "Beacon").rglob("*") if p.suffix in (".java", ".xml", ".ps1")
                            and "build" not in p.relative_to(root / "Beacon").parts)
         for source in [*subjects, *sorted((root / "tests").rglob("test_*.py"))]:
