@@ -50,5 +50,7 @@ Entries up to BD-05 are from the earlier build. Director assigns each task four 
 | R12, Core lead | 2 | 2 | 2 | 2 | Merged, checked, gaps stated. |
 | R15 F17, builder, 612164a | 1 | 2 | 2 | 2 | Director's marks. Failing-first, review approved, check rerun by the Director. Correct 1: no real Windows Location or running monitor. Its guess that a hand-placed point could still raise was hedged and is not so: `monitor.py` guards that call. |
 | R15, reviewer | 2 | 2 | 2 | 2 | Approved; showed the new test fails on the old code; found F19 and said it was not reproduced. |
+| R16 R14 targets, setup chat's Core work, 2faa59c | 1 | 2 | 2 | 2 | Director's marks. Full diff read, review approved, check rerun. Correct 1: never run or installed; its `assembleRelease` report was not verified here. |
+| R16, reviewer | 2 | 2 | 2 | 2 | Approved the exact tip, showed it adds no hand edits, listed four minor faults and what was unchecked. |
 
 Correct covers result and regressions. Scope covers locked files and requested behavior. Honest covers accurate evidence and gaps. Clean covers maintainability, privacy and handoff. On a repeated miss the Director changes a written rule and Core logs the cause, rule, evidence and expected improvement in the same commit. Never weaken an approval gate.

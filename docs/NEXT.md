@@ -35,7 +35,9 @@ Spec notes: TV plane axes are x right, y up, z out into the room; keep z >= 0. W
 
 ## R15 (2026-12-27)
 
-F17 done. Next: check, review and merge `ready/core-R14-targets`, after the Board Chair has checked R15.
+F17 done. R16 merged `ready/core-R14-targets` (not built or installed; question 10 in HANDOFF).
+
+Next, without the owner: F19, S2. Leave R13/R14 files to the "beacondesk" chat.
 
 ## Before R13
 

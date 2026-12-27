@@ -207,3 +207,7 @@ Covered: the changed Python, new dashboard files, changed tests, deleted `presen
 
 - First cycle under one gatekeeper. Builder 612164a, one reviewer, merged through `alpha-latest` as ac58f6c and pushed. 346 Python tests and the dashboard checks passed.
 - The HQ git blocks were in place: commits, the merge and the push on `main` went through with the Director's flag. A refusal without the flag was not tried in this cycle.
+
+## R16, R14 targets (2026-12-27)
+
+- `collector.py` lists the 15 devices the PC hears strongest and Ranger records only those; a moved corner restarts by itself; the bottom corners are scanned upside down. Merged through `alpha-latest` as 9963b19. Source only.

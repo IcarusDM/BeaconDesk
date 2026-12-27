@@ -7,6 +7,16 @@ The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository roo
 - Cost card (before the round): about 5% of the 5-hour window and 1% of the weekly window, 20 minutes, no owner time, confidence medium. Usage at 09:43Z: 5-hour 16%, weekly 11%. Fits.
 - Scope: gate 2faa59c (Core's work from the setup chat): one reviewer, no builder. Merging is not building, installing or running it. Asked for by the Board Chair after checking R15.
 
+- Completed: R14 (top-15 targets, automatic rescan). 2faa59c (main c622cc8 merged into 216bb8e), a107e11 (alpha-latest), 9963b19 on `main`, pushed. The Director read the whole diff; one reviewer approved 2faa59c.
+- Check: 363 Python tests and the dashboard checks passed on a107e11 and 9963b19 (reviewer: 362 on 2faa59c). Keeper and dashboard up afterwards. No failures or crashes.
+- Live effect: source only. The server does not run `collector.py`, and nothing was built, installed or run.
+- Tell the owner before the first run (reviewer): starting `collector.py` now scans this PC's Wi-Fi and Bluetooth, with no switch to turn it off (`bleak`'s scan is probably active, so it transmits), and anyone holding the Beacon key who can reach the port can ask for the list of nearby addresses.
+- Not tested: Kotlin was not compiled in this cycle (the setup chat reports an `assembleRelease` by the earlier review; not verified here), any phone behaviour, reverse portrait, real `bleak`, Wi-Fi scan or sockets, the geometry with the TV on the floor.
+- Actual cost: 5-hour 16% to 18%, weekly 11% unchanged, about 4 minutes to the records, no owner time.
+- Open branches: `build/bd-R13-*`, `build/bd-R14-targets` and their worktrees belong to the "beacondesk" chat and were not touched.
+- Still due: the second database size reading, about 21:43 on 2026-12-27 (question 8). No reminder exists.
+- Next action: F19 or S2, small Core work that needs no owner and no R13/R14 file.
+
 ## R15, first Director cycle under one gatekeeper (2026-12-27)
 
 - Cost card (before the round): about 3% of the 5-hour window and 1% of the weekly window, 20 minutes, no owner time, confidence medium. Usage at 09:37Z: 5-hour 14%, weekly 10%. Fits.
@@ -41,6 +51,7 @@ The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository roo
 7. Should any feature the rebuild removed come back, such as arrival alerts, Remote ID or export (R9 G3 finding 3)? Blocks G4. Recommendation: choose now that W1 is in.
 8. Answered: the owner said yes on 2026-12-26, sizes and file ending only. Baseline at 2026-12-26 21:39: `history.db` 150,921,216 bytes, `-wal` 4,214,792, `-shm` 32,768. The second reading is due about 21:43 on 2026-12-27. Vendor list (F18): 3,211,537 bytes, ends with a newline, not rewritten by the 16:52 restart; entries were not counted.
 9. Is the doorway locator request (2026-12-26) with the "beacondesk" chat? The earlier chat asked and had no answer. Blocks planning it. Recommendation: let that chat keep it, since it holds the locator files.
+10. May the new Ranger app be compiled, signed and installed on the Pixel (port 18872 forwarded), and `collector.py` run? The Pixel has the earlier build. Blocks trying R14. Recommendation: yes, when you are ready to try it at the TV; read the two warnings under R16 first.
 
 ## Next action
 
