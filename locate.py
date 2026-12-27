@@ -8,9 +8,11 @@ carries its uncertainty. Pure: no files, network or threads.
     python locate.py --simulate
 """
 import argparse
+import itertools
 import math
 import random
 import time
+from collections import deque
 from dataclasses import dataclass
 
 MAX_COORD = 1000.0   # feet; anything larger is not a room
@@ -19,6 +21,9 @@ MIN_STD = 0.01       # feet; keeps a claimed-exact range from taking all the wei
 MAX_STD = 25.0       # feet; a position less certain than this is not a position
 SAME_ANCHOR = 0.05   # feet
 OUTLIER = 3.0        # standard deviations
+START_SPEED = 20.0   # ft/s a target may be doing while the first readings are gathered
+DRIFT = 5.0          # ft/s of range error allowed per second of age when starting
+WITHIN = 3.0         # feet; the simulation's usable-position bound
 ACCEL = 40.0         # ft/s^2 the tracker expects; higher follows turns, lower smooths more
 
 
@@ -43,6 +48,7 @@ class Fix:
     used: int = 0
     rejected: tuple = ()      # indices of ranges dropped as outliers
     dropped: tuple = ()       # mirror positions behind the wall
+    fits: tuple = ()          # separate positions that fit, when that is why
 
 
 @dataclass(frozen=True)
@@ -212,21 +218,19 @@ def _uncertainty(data, p, chi2, centre, rank, normal):
         return None
     cov = [list(row) for row in cov]
     if rank == 2:
-        # Near the anchor plane the height is second order: the linear estimate is
-        # infinite on the plane and too small just off it. Use the quadratic form.
-        height = abs(sum((p[i] - centre[i]) * normal[i] for i in range(3)))
+        # Near the anchor plane the height is second order and the linear estimate
+        # is infinite on the plane. There, cap it with the quadratic form.
+        height = sum((p[i] - centre[i]) * normal[i] for i in range(3))
         dist = sum(math.dist(p, r.anchor) for r in data) / len(data)
-        sigma = 1 / math.sqrt(sum(1 / max(r.std, MIN_STD) ** 2 for r in data))
-        spread = 2 * dist * sigma
-        flat = spread / (height + math.sqrt(height * height + spread)) if spread else 0.0
+        spread = 2 * dist / math.sqrt(sum(1 / max(r.std, MIN_STD) ** 2 for r in data))
         along = sum(normal[i] * cov[i][j] * normal[j] for i in range(3) for j in range(3))
-        if along > flat * flat:
-            extra = [[info[i][j] + normal[i] * normal[j] / max(flat * flat, 1e-12)
-                      for j in range(3)] for i in range(3)]
-            cov = [list(row) for row in _inverse(extra) or cov]
-        for i in range(3):
-            for j in range(3):
-                cov[i][j] += normal[i] * normal[j] * max(0.0, flat * flat - along)
+        if height * height < spread and along > 0:
+            flat = spread / (abs(height) + math.sqrt(height * height + spread))
+            more = 1 / (flat * flat) - 1 / along
+            if more > 0:
+                capped = _inverse([[info[i][j] + more * normal[i] * normal[j]
+                                    for j in range(3)] for i in range(3)])
+                cov = [list(row) for row in capped or cov]
     scale = max(1.0, chi2 / max(len(data) - 3, 1))   # poor fit, wider answer
     return tuple(tuple(x * scale for x in row) for row in cov)
 
@@ -270,7 +274,8 @@ def _solve(data, z_min):
             continue
         spread = 3 * math.sqrt(max(cov[0][0] + cov[1][1] + cov[2][2], 0))
         if apart > spread:
-            return Fix("ambiguous", "two separate positions fit", dropped=tuple(dropped))
+            return Fix("ambiguous", "two separate positions fit", dropped=tuple(dropped),
+                       fits=(best, p))
         for i in range(3):   # close alternatives: widen the answer to cover both
             cov[i][i] = max(cov[i][i], (p[i] - best[i]) ** 2)
     std = tuple(math.sqrt(max(cov[i][i], 0)) for i in range(3))
@@ -291,32 +296,55 @@ def solve(ranges, z_min=0.0):
         raise ValueError("ranges must be finite, non-negative and of plausible size")
     if not data:
         return Fix("ambiguous", "fewer than four anchors")
-    index = list(range(len(data)))
-    rejected = []
     fix = _solve(data, z_min)
-    # Leave one out while something is far off and enough anchors remain.
-    while fix.status == "ok" and len(index) > 4:
-        errors = [abs(math.dist(fix.position, data[i].anchor) - data[i].dist)
-                  / max(data[i].std, MIN_STD) for i in index]
-        if max(errors) <= OUTLIER:
-            break
-        trials = []
-        for drop in index:
-            keep = [data[i] for i in index if i != drop]
+    spare = len(data) - 3
+    # Each residual may look fine while their sum does not: a bad range on an
+    # anchor with much leverage drags the fit toward itself.
+    if spare <= 1 or (_consistent(fix, data) and fix.chi2 <= spare + 2.5 * math.sqrt(2 * spare)):
+        return fix
+    # Something is off. Try leaving out one range, then two, even if the first
+    # fit found no position at all: one bad range can cause that too.
+    for count in range(1, min(len(data) - 4, 2 if len(data) <= 10 else 1) + 1):
+        found, also = [], []
+        for drop in itertools.combinations(range(len(data)), count):
+            keep = [r for i, r in enumerate(data) if i not in drop]
             trial = _solve(keep, z_min)
-            if trial.status == "ok":
-                trials.append((trial.chi2, drop, trial))
-        if not trials:
-            break
-        chi2, drop, trial = min(trials, key=lambda x: x[0])
-        if fix.chi2 - chi2 < OUTLIER ** 2:
-            break
-        index.remove(drop)
-        rejected.append(drop)
-        fix = trial
-    if rejected:
-        fix = Fix(**{**fix.__dict__, "rejected": tuple(rejected)})
+            if _consistent(trial, keep):
+                found.append((trial.chi2, drop, trial))
+            # A subset torn between two places is still evidence for both.
+            also += [p for p in trial.fits
+                     if all(abs(math.dist(p, r.anchor) - r.dist) <= OUTLIER * max(r.std, MIN_STD)
+                            for r in keep)]
+        if found:
+            if _consistent(fix, data):
+                also.append(fix.position)
+            return _covering(found, also)
+    if fix.status == "ok" and _worst(fix, data) > 2 * OUTLIER:
+        return Fix("ambiguous", "the ranges disagree", dropped=fix.dropped)
     return fix
+
+
+def _worst(fix, data):
+    return max(abs(math.dist(fix.position, r.anchor) - r.dist) / max(r.std, MIN_STD)
+               for r in data)
+
+
+def _consistent(fix, data):
+    return fix.status == "ok" and _worst(fix, data) <= OUTLIER
+
+
+def _covering(found, also):
+    """The best subset's answer, widened to cover every other position that also fits."""
+    _, drop, best = min(found, key=lambda x: x[0])
+    cov = [list(row) for row in best.cov]
+    for other in [fix.position for _, _, fix in found] + also:
+        for i in range(3):
+            cov[i][i] = max(cov[i][i], (other[i] - best.position[i]) ** 2)
+    std = tuple(math.sqrt(cov[i][i]) for i in range(3))
+    if max(std) > MAX_STD:
+        return Fix("ambiguous", "the ranges disagree", dropped=best.dropped)
+    return Fix(**{**best.__dict__, "std": std, "cov": tuple(map(tuple, cov)),
+                  "rejected": drop})
 
 
 # Tracker.
@@ -329,14 +357,16 @@ class Tracker:
     moving target is not smeared across a whole scan cycle.
     """
 
-    def __init__(self, z_min=0.0, accel=ACCEL, window=0.4, gate=4.0, max_misses=8,
-                 max_gap=1.5):
-        self.z_min, self.accel, self.window = z_min, accel, window
+    def __init__(self, z_min=0.0, accel=ACCEL, window=0.4, max_window=3.0, gate=4.0,
+                 max_misses=6, max_gap=1.5):
+        self.z_min, self.accel = z_min, accel
+        self.window, self.max_window = window, max_window
         self.gate, self.max_misses, self.max_gap = gate, max_misses, max_gap
+        self._refused = deque(maxlen=3 * max_misses)
         self.losses = 0
         self._recent = {}
         self._x = self._p = self._t = None
-        self._misses, self._surprise = 0, 1.0
+        self._surprise = 1.0
 
     def _estimate(self, status, t, reason=""):
         if self._x is None:
@@ -368,20 +398,34 @@ class Tracker:
 
     def _start(self, r):
         self._recent[tuple(r.anchor)] = r
-        self._recent = {k: v for k, v in self._recent.items() if r.t - v.t <= self.window}
+        self._recent = {k: v for k, v in self._recent.items() if r.t - v.t <= self.max_window}
         if len(self._recent) < 4:
-            return Estimate("searching", r.t, reason="fewer than four anchors")
-        fix = solve(self._recent.values(), self.z_min)
+            return Estimate("searching", r.t, reason="fewer than four anchors heard in the "
+                                                     f"last {self.max_window:g} s")
+        newest = sorted(self._recent.values(), key=lambda v: -v.t)
+        # Fresh readings first. A slow scan needs longer to hear four anchors.
+        cut = max(self.window, r.t - newest[3].t)
+        use = [v for v in newest if r.t - v.t <= cut]
+        fix = solve(use, self.z_min)
+        if fix.status != "ok":
+            # Perhaps it moved while we listened: older ranges count for less.
+            use = newest
+            fix = solve([Range(v.anchor, v.dist, math.hypot(v.std, DRIFT * (r.t - v.t)), v.t)
+                         for v in use], self.z_min)
         if fix.status != "ok":
             return Estimate("searching", r.t, reason=fix.reason)
+        moved = (START_SPEED * (r.t - min(v.t for v in use))) ** 2 / 3
+        if max(fix.cov[i][i] for i in range(3)) + moved > MAX_STD ** 2:
+            return Estimate("searching", r.t, reason="readings arrive too slowly for a position")
         self._x = [*fix.position, 0.0, 0.0, 0.0]
         self._p = [[0.0] * 6 for _ in range(6)]
         for i in range(3):
             for j in range(3):
                 self._p[i][j] = fix.cov[i][j]
-            self._p[i][i] += (20 * self.window) ** 2 / 3   # it may have moved during the window
-            self._p[i + 3][i + 3] = 20.0 ** 2
-        self._misses, self._surprise = 0, 1.0
+            self._p[i][i] += moved
+            self._p[i + 3][i + 3] = START_SPEED ** 2
+        self._refused.clear()
+        self._surprise = 1.0
         self._recent.clear()
         return self._estimate("tracking", r.t)
 
@@ -401,6 +445,13 @@ class Tracker:
             p[i][i + 3] += q * dt ** 2 / 2
             p[i + 3][i] += q * dt ** 2 / 2
             p[i + 3][i + 3] += q * dt
+        # Speed is bounded, so its doubt is too; otherwise slow scans blow up.
+        for i in range(3, 6):
+            if p[i][i] > START_SPEED ** 2:
+                shrink = START_SPEED / math.sqrt(p[i][i])
+                p[i] = [v * shrink for v in p[i]]
+                for row in p:
+                    row[i] *= shrink
 
     def _filter(self, r, dt):
         self._predict(dt)
@@ -415,14 +466,20 @@ class Tracker:
         error = r.dist - predicted
         surprise = error * error / s
         self._surprise += 0.15 * (min(surprise, 9.0) - self._surprise)
-        if surprise > self.gate ** 2:
-            self._misses += 1
-            if self._misses >= self.max_misses:
+        refused = surprise > self.gate ** 2
+        self._refused.append(refused)
+        if refused:
+            # A share of recent readings, not a run of them: a wrong track still
+            # agrees with some anchors.
+            count = sum(self._refused)
+            if count >= self.max_misses:
                 lost = self._lose(r.t, "readings no longer fit the track")
                 self._recent[tuple(r.anchor)] = r
                 return lost
+            if count > 1:
+                for i in range(3):
+                    p[i][i] += (error / 10) ** 2
             return self._checked("rejected", r.t, "outlier")
-        self._misses = 0
         gain = [v / s for v in ph]
         for i in range(6):
             x[i] += gain[i] * error
@@ -484,12 +541,18 @@ def _lag(samples, speed):
     def mismatch(ms):
         return sum(math.dist(p, truth(speed, t - ms / 1000)) ** 2 for t, p in samples)
     # A negative value means the estimate runs ahead of the target.
-    return min(range(-200, 801, 10), key=mismatch)
+    best = min(range(-200, 801, 10), key=mismatch)
+    return None if best in (-200, 800) else best
+
+
+def covered(position, std, where):
+    """True if every axis is within two of its own stated standard deviations."""
+    return all(abs(p - w) <= 2 * s for p, w, s in zip(position, where, std))
 
 
 def run_scenario(anchors, speed, noise, seed=1, seconds=30.0, rate=10.0, accel=ACCEL):
     tracker = Tracker(accel=accel)
-    samples, errors, covered, total, settled, spent = [], [], 0, 0, 0, []
+    samples, errors, inside, total, settled, spent = [], [], 0, 0, 0, []
     for r in readings(anchors, speed, noise, seed, seconds, rate):
         before = time.perf_counter()
         est = tracker.update(r)
@@ -502,18 +565,21 @@ def run_scenario(anchors, speed, noise, seed=1, seconds=30.0, rate=10.0, accel=A
         settled += 1
         where = truth(speed, r.t)
         errors.append(math.dist(est.position, where))
-        covered += errors[-1] <= 2 * math.hypot(*est.std)
+        inside += covered(est.position, est.std, where)
         samples.append((r.t, est.position))
     errors.sort()
     spent.sort()
+    median = errors[len(errors) // 2] if errors else None
     return {
         "speed": speed,
-        "median_ft": errors[len(errors) // 2] if errors else None,
+        "median_ft": median,
         "p95_ft": errors[int(len(errors) * 0.95)] if errors else None,
-        "lag_ms": _lag(samples, speed),
+        # A delay means little once the errors are large.
+        "lag_ms": _lag(samples, speed) if median is not None and median <= WITHIN else None,
         "losses": tracker.losses,
         "tracked_pct": 100 * settled / total if total else 0.0,
-        "covered_pct": 100 * covered / settled if settled else None,
+        "covered_pct": 100 * inside / settled if settled else None,
+        "within_pct": 100 * sum(e <= WITHIN for e in errors) / total if total else 0.0,
         "solve_us": 1e6 * spent[len(spent) // 2] if spent else 0.0,
         "solve_max_us": 1e6 * spent[-1] if spent else 0.0,
     }
@@ -530,14 +596,14 @@ def simulate(seed=1, seconds=30.0, rate=10.0, speeds=SPEEDS, diagonal=65.0,
 def table(rows):
     def show(value, width, digits):
         return f"{'-':>{width}}" if value is None else f"{value:>{width}.{digits}f}"
-    lines = ["layout noise ft/s  g    median_ft  p95_ft  lag_ms  losses  tracked%  in2sig%"
+    lines = ["layout noise ft/s  g    median_ft  p95_ft  lag_ms  losses  tracked%  within3ft%  in2sig%"
              "  update_us  worst_us"]
     for r in rows:
         g = r["speed"] ** 2 / PATH_RADIUS / 32.174
         lines.append(
             f"{r['layout']:<6} {r['noise']:<5} {r['speed']:>4.0f} {g:>4.1f}"
             f"{show(r['median_ft'], 10, 2)}{show(r['p95_ft'], 8, 2)}{show(r['lag_ms'], 8, 0)}"
-            f"{r['losses']:>8}{r['tracked_pct']:>10.1f}{show(r['covered_pct'], 9, 1)}"
+            f"{r['losses']:>8}{r['tracked_pct']:>10.1f}{r['within_pct']:>12.1f}{show(r['covered_pct'], 9, 1)}"
             f"{r['solve_us']:>11.0f}{r['solve_max_us']:>10.0f}")
     return "\n".join(lines)
 

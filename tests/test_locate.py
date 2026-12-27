@@ -196,6 +196,138 @@ class TrackerTest(unittest.TestCase):
                 self.assertGreaterEqual(estimate.position[2], 0)
 
 
+class ReviewSolveTest(unittest.TestCase):
+    def outlier_trials(self, anchors, bad, trials=200):
+        rng, fixes = random.Random(11), []
+        for _ in range(trials):
+            point = (rng.uniform(-10, 10), rng.uniform(-2, 4), rng.uniform(3, 22))
+            ranges = [Range(a, max(0.0, math.dist(a, point) + rng.gauss(0, 0.3)), 0.3)
+                      for a in anchors]
+            for i in rng.sample(range(len(anchors)), bad):
+                ranges[i] = Range(anchors[i], ranges[i].dist + rng.uniform(8, 30), 0.3)
+            fixes.append((solve(ranges), point))
+        return fixes
+
+    def overconfident(self, fixes):
+        ok = [(f, p) for f, p in fixes if f.status == "ok"]
+        wrong = sum(any(abs(a - b) > 4 * s for a, b, s in zip(f.position, p, f.std))
+                    for f, p in ok)
+        return len(ok), wrong / max(len(ok), 1)
+
+    def test_doubtful_outlier_choice_is_not_claimed_as_certain(self):
+        for count, bad in ((5, 1), (6, 2)):
+            answered, share = self.overconfident(self.outlier_trials(ROOM[:count], bad))
+            self.assertGreater(answered, 100, (count, bad))
+            self.assertLess(share, 0.03, (count, bad))
+
+    def test_one_outlier_does_not_block_its_own_rejection(self):
+        fixes = self.outlier_trials(ROOM, 1)
+        self.assertEqual(sum("behind" in f.reason for f, _ in fixes), 0)
+        self.assertGreater(sum(f.status == "ok" for f, _ in fixes), 190)
+
+    def test_target_on_the_anchor_plane_has_a_wide_but_finite_height(self):
+        fix = solve(exact(TV, (1, 0.5, 0.0), 0.2))
+        self.assertEqual(fix.status, "ok", fix.reason)
+        self.assertTrue(0.5 < fix.std[2] < 3, fix.std)
+
+    def test_height_uncertainty_matches_the_scatter_away_from_the_plane(self):
+        rng, errors, stated = random.Random(4), [], []
+        for _ in range(300):
+            ranges = [Range(a, math.dist(a, (1, 0.5, 8)) + rng.gauss(0, 0.05), 0.05) for a in TV]
+            fix = solve(ranges)
+            errors.append((fix.position[2] - 8) ** 2)
+            stated.append(fix.std[2] ** 2)
+        # Never overconfident; one spare range makes it a little wide.
+        self.assertTrue(0.9 < math.sqrt(sum(stated) / sum(errors)) < 1.4)
+
+    def test_collinear_anchors_are_named(self):
+        line = [(float(x), 0.0, 0.0) for x in range(4)]
+        self.assertEqual(solve(exact(line, (1, 2, 6))).reason, "anchors are on one line")
+
+
+def still(tracker, point, start, end, rng, anchors=None, rate=60, noise=0.3):
+    anchors = anchors or ROOM
+    out = []
+    for k in range(int(start * rate), int(end * rate)):
+        a = anchors[k % len(anchors)]
+        dist = max(0.0, math.dist(point, a) + rng.gauss(0, noise))
+        out.append(tracker.update(Range(a, dist, noise, k / rate)))
+    return out
+
+
+class ReviewTrackerTest(unittest.TestCase):
+    def test_jump_is_noticed_and_recovered_from(self):
+        first, second = (-6.3, 2.2, 18.7), (9.7, 1.7, 4.8)
+        for seed in range(20):
+            rng, tracker = random.Random(seed), Tracker()
+            still(tracker, first, 0, 5, rng)
+            after = still(tracker, second, 5, 12, rng)
+            self.assertGreaterEqual(tracker.losses, 1, seed)
+            self.assertLess(math.dist(after[-1].position, second), 2.0, seed)
+
+    def test_dash_then_dead_stop_recovers(self):
+        wrong = []
+        for seed in range(100):
+            rng, tracker = random.Random(seed), Tracker()
+            for k in range(int((3 + 28 / 30 + 5.5) * 60)):
+                t, a = k / 60, ROOM[k % 6]
+                where = (min(14.0, max(-14.0, -14 + 30 * (t - 3))), 0, 14)
+                dist = max(0.0, math.dist(where, a) + rng.gauss(0, 1.0))
+                end = tracker.update(Range(a, dist, 1.0, t))
+            if end.position is None or any(abs(p - q) > 4 * d for p, q, d in
+                                           zip(end.position, where, end.std)):
+                wrong.append(seed)
+        self.assertLessEqual(len(wrong), 2, wrong)
+
+    def test_refused_readings_widen_the_stated_uncertainty(self):
+        rng, tracker = random.Random(2), Tracker()
+        before = still(tracker, (2, 1, 9), 0, 3, rng)[-1]
+        for k, a in enumerate(ROOM[:3]):
+            after = tracker.update(Range(a, math.dist((2, 1, 9), a) + 12, 0.3, 3 + k / 60))
+        self.assertGreater(math.hypot(*after.std), 2 * math.hypot(*before.std))
+
+    def test_slow_scans_still_start_a_track(self):
+        point = (1, 0.5, 8)
+        for anchors, rate in ((TV, 4), (TV, 2), (ROOM, 3)):   # readings a second in all
+            results = still(Tracker(), point, 0, 30, random.Random(1), anchors, rate)
+            found = [e for e in results if e.position]
+            self.assertGreater(len(found), len(results) / 4, (len(anchors), rate))
+            inside = sum(all(abs(p - q) <= 3 * d for p, q, d in zip(e.position, point, e.std))
+                         for e in found)
+            self.assertGreater(inside / len(found), 0.95, (len(anchors), rate))
+
+    def test_too_slow_to_start_says_why(self):
+        end = still(Tracker(), (1, 0.5, 8), 0, 30, random.Random(1), TV, 0.5)[-1]
+        self.assertIsNone(end.position)
+        self.assertIn("in the last", end.reason)
+
+    def test_short_reading_does_not_count_as_extra_precise(self):
+        def pull(share, claimed):
+            tracker = Tracker()
+            b = still(tracker, (2, 1, 9), 0, 1, random.Random(3), noise=2.0)[-1]
+            ahead = tuple(p + v / 60 for p, v in zip(b.position, b.velocity))
+            true = math.dist(ahead, ROOM[2])
+            reading = Range(ROOM[2], share * true, claimed * true, b.t + 1 / 60)
+            return math.dist(tracker.update(reading).position, ahead)
+        # 30% short and claiming 10% of itself must pull as hard as 30% long with
+        # 10% of the real distance: the same error with the same doubt.
+        self.assertAlmostEqual(pull(0.7, 0.07), pull(1.3, 0.1), places=6)
+
+
+class ReviewHonestyTest(unittest.TestCase):
+    def test_coverage_is_per_axis(self):
+        self.assertFalse(locate.covered((0, 0, 0), (1, 10, 10), (3, 0, 0)))
+        self.assertTrue(locate.covered((0, 0, 0), (1, 10, 10), (1.9, 19, 0)))
+
+    def test_within_bound_share_and_lag_dash(self):
+        rows = locate.simulate(seconds=10, speeds=(20.0,))
+        for row in rows:
+            self.assertLessEqual(row["within_pct"], row["tracked_pct"])
+            if row["median_ft"] > 3:
+                self.assertIsNone(row["lag_ms"], row)
+        self.assertIn("within3ft%", locate.table(rows))
+
+
 class SimulateTest(unittest.TestCase):
     def test_print_table(self):
         code, output = run(["--simulate"])
