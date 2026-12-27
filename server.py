@@ -45,7 +45,7 @@ def parse_location(text):
         found = json.loads(text)
         spot = atlas.valid_anchor(found["lat"], found["lon"])
         accuracy = float(found["accuracy"])
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, OverflowError):
         return None
     if not spot or not 0 < accuracy < 5000:
         return None
