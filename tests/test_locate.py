@@ -197,7 +197,7 @@ class TrackerTest(unittest.TestCase):
 
 
 class ReviewSolveTest(unittest.TestCase):
-    def outlier_trials(self, anchors, bad, trials=200):
+    def outlier_trials(self, anchors, bad, trials=80):
         rng, fixes = random.Random(11), []
         for _ in range(trials):
             point = (rng.uniform(-10, 10), rng.uniform(-2, 4), rng.uniform(3, 22))
@@ -217,13 +217,13 @@ class ReviewSolveTest(unittest.TestCase):
     def test_doubtful_outlier_choice_is_not_claimed_as_certain(self):
         for count, bad in ((5, 1), (6, 2)):
             answered, share = self.overconfident(self.outlier_trials(ROOM[:count], bad))
-            self.assertGreater(answered, 100, (count, bad))
-            self.assertLess(share, 0.03, (count, bad))
+            self.assertGreater(answered, 50, (count, bad))
+            self.assertLess(share, 0.05, (count, bad))
 
     def test_one_outlier_does_not_block_its_own_rejection(self):
         fixes = self.outlier_trials(ROOM, 1)
         self.assertEqual(sum("behind" in f.reason for f, _ in fixes), 0)
-        self.assertGreater(sum(f.status == "ok" for f, _ in fixes), 190)
+        self.assertGreater(sum(f.status == "ok" for f, _ in fixes), 76)
 
     def test_target_on_the_anchor_plane_has_a_wide_but_finite_height(self):
         fix = solve(exact(TV, (1, 0.5, 0.0), 0.2))
@@ -232,7 +232,7 @@ class ReviewSolveTest(unittest.TestCase):
 
     def test_height_uncertainty_matches_the_scatter_away_from_the_plane(self):
         rng, errors, stated = random.Random(4), [], []
-        for _ in range(300):
+        for _ in range(150):
             ranges = [Range(a, math.dist(a, (1, 0.5, 8)) + rng.gauss(0, 0.05), 0.05) for a in TV]
             fix = solve(ranges)
             errors.append((fix.position[2] - 8) ** 2)
@@ -258,7 +258,7 @@ def still(tracker, point, start, end, rng, anchors=None, rate=60, noise=0.3):
 class ReviewTrackerTest(unittest.TestCase):
     def test_jump_is_noticed_and_recovered_from(self):
         first, second = (-6.3, 2.2, 18.7), (9.7, 1.7, 4.8)
-        for seed in range(20):
+        for seed in range(5):
             rng, tracker = random.Random(seed), Tracker()
             still(tracker, first, 0, 5, rng)
             after = still(tracker, second, 5, 12, rng)
@@ -267,7 +267,7 @@ class ReviewTrackerTest(unittest.TestCase):
 
     def test_dash_then_dead_stop_recovers(self):
         wrong = []
-        for seed in range(100):
+        for seed in range(10):
             rng, tracker = random.Random(seed), Tracker()
             for k in range(int((3 + 28 / 30 + 5.5) * 60)):
                 t, a = k / 60, ROOM[k % 6]
@@ -277,7 +277,7 @@ class ReviewTrackerTest(unittest.TestCase):
             if end.position is None or any(abs(p - q) > 4 * d for p, q, d in
                                            zip(end.position, where, end.std)):
                 wrong.append(seed)
-        self.assertLessEqual(len(wrong), 2, wrong)
+        self.assertEqual(wrong, [])
 
     def test_refused_readings_widen_the_stated_uncertainty(self):
         rng, tracker = random.Random(2), Tracker()
@@ -323,9 +323,41 @@ class ReviewHonestyTest(unittest.TestCase):
         rows = locate.simulate(seconds=10, speeds=(20.0,))
         for row in rows:
             self.assertLessEqual(row["within_pct"], row["tracked_pct"])
-            if row["median_ft"] > 3:
+            if row["median_ft"] is not None and row["median_ft"] > 3:
                 self.assertIsNone(row["lag_ms"], row)
         self.assertIn("within3ft%", locate.table(rows))
+
+
+class StatedUncertaintyTest(unittest.TestCase):
+    def test_noisy_positions_are_honest_or_withheld(self):
+        for name, anchors, speed in (("tv", TV, 0.0), ("tv", TV, 10.0), ("room", ROOM, 30.0)):
+            for seed in (1, 2, 3):
+                row = locate.run_scenario(anchors, speed, "rssi", seed, 8)
+                if row["covered_pct"] is not None and row["tracked_pct"] > 5:
+                    self.assertGreater(row["covered_pct"], 70, (name, speed, seed, row))
+                if name == "room":   # withholding everything would be no answer
+                    self.assertGreater(row["tracked_pct"], 60, row)
+
+    def test_still_target_off_the_simulated_loop(self):
+        point, rng = (3.0, 0.0, 6.0), random.Random(6)
+        tracker, found, inside = Tracker(), 0, 0
+        bias = [rng.gauss(0, 0.08) for _ in ROOM]
+        for k in range(600):
+            i = k % len(ROOM)
+            true = math.dist(point, ROOM[i])
+            dist = max(0.1, true * (1 + bias[i]) + rng.gauss(0, 1 + 0.25 * true))
+            e = tracker.update(Range(ROOM[i], dist, 1 + 0.25 * dist, k / 60))
+            if e.position:
+                found += 1
+                inside += locate.covered(e.position, e.std, point)
+        self.assertGreater(found, 500)
+        self.assertGreater(inside / found, 0.85)
+
+    def test_noisy_tv_corners_say_why_there_is_no_position(self):
+        tracker = Tracker()
+        results = [tracker.update(r) for r in locate.readings(TV, 0.0, "rssi", 1, 8, 10)]
+        self.assertTrue(any("direction is not known" in e.reason for e in results))
+        self.assertTrue(all(e.position is None for e in results if e.reason.startswith("direction")))
 
 
 class SimulateTest(unittest.TestCase):

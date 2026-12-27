@@ -24,6 +24,8 @@ OUTLIER = 3.0        # standard deviations
 START_SPEED = 20.0   # ft/s a target may be doing while the first readings are gathered
 DRIFT = 5.0          # ft/s of range error allowed per second of age when starting
 WITHIN = 3.0         # feet; the simulation's usable-position bound
+RETRY = 0.25         # seconds between attempts to start a track; a failed solve is costly
+VAGUE = "direction is not known well enough from these anchors and this noise"
 ACCEL = 40.0         # ft/s^2 the tracker expects; higher follows turns, lower smooths more
 
 
@@ -53,8 +55,8 @@ class Fix:
 
 @dataclass(frozen=True)
 class Estimate:
-    """Tracker result. position is None until the track is unambiguous."""
-    status: str               # "tracking", "searching", "rejected" or "lost"
+    """Tracker result. position is None when there is no position worth stating."""
+    status: str               # "tracking", "searching", "rejected", "uncertain" or "lost"
     t: float
     position: tuple = None
     velocity: tuple = None
@@ -235,6 +237,12 @@ def _uncertainty(data, p, chi2, centre, rank, normal):
     return tuple(tuple(x * scale for x in row) for row in cov)
 
 
+def _limit(distance):
+    """Largest std that is still a position: beyond half the mean distance to the
+    anchors, two sigma reaches right round them."""
+    return min(MAX_STD, distance / 2)
+
+
 def _solve(data, z_min):
     count, centre, rank, normal = _geometry(data)
     if count < 4:
@@ -279,8 +287,9 @@ def _solve(data, z_min):
         for i in range(3):   # close alternatives: widen the answer to cover both
             cov[i][i] = max(cov[i][i], (p[i] - best[i]) ** 2)
     std = tuple(math.sqrt(max(cov[i][i], 0)) for i in range(3))
-    if not all(math.isfinite(s) and s <= MAX_STD for s in std):
-        return Fix("ambiguous", "geometry too weak for these ranges", dropped=tuple(dropped))
+    limit = _limit(sum(math.dist(best, r.anchor) for r in data) / len(data))
+    if not all(math.isfinite(s) and s <= limit for s in std):
+        return Fix("ambiguous", VAGUE, dropped=tuple(dropped))
     return Fix("ok", position=best, std=std, cov=tuple(map(tuple, cov)), chi2=chi2,
                used=len(data), dropped=tuple(dropped))
 
@@ -367,17 +376,46 @@ class Tracker:
         self._recent = {}
         self._x = self._p = self._t = None
         self._surprise = 1.0
+        self._heard, self._shape = {}, (None, None)
+        self._failed = (-math.inf, "")
+
+    def _floor(self, t):
+        """Position variance one reading from each recently heard anchor would give.
+
+        Signal-strength error from one anchor (a body in the way, antenna angle)
+        lasts, so it cannot be assumed to average away over many readings.
+        """
+        where = self._x[:3]
+        data = []
+        for anchor, (dist, std, heard) in self._heard.items():
+            if t - heard <= self.max_window:
+                d = math.dist(where, anchor)
+                data.append(Range(anchor, d, std * max(1.0, d / max(dist, 1.0))))
+        if not data:
+            return None, 0.0
+        key = tuple(r.anchor for r in data)
+        if key != self._shape[0]:
+            self._shape = (key, _geometry(data)[1:])
+        cov = _uncertainty(data, where, 0.0, *self._shape[1])
+        return cov, sum(r.dist for r in data) / len(data)
 
     def _estimate(self, status, t, reason=""):
         if self._x is None:
             return Estimate(status, t, reason=reason)
-        std = tuple(math.sqrt(max(self._p[i][i], 0)) for i in range(6))
+        floor, distance = self._floor(t)
+        if floor is None:
+            return Estimate("uncertain", t, reason="no anchor heard recently")
+        std = tuple(math.sqrt(max(self._p[i][i], floor[i][i] if i < 3 else 0.0, 0.0))
+                    for i in range(6))
+        if max(floor[i][i] for i in range(3)) > _limit(distance) ** 2:
+            return Estimate("uncertain", t, reason=VAGUE)
         return Estimate(status, t, tuple(self._x[:3]), tuple(self._x[3:]), std[:3], std[3:], reason)
 
     def _lose(self, t, reason):
         self.losses += 1
         self._x = self._p = None
         self._recent.clear()
+        self._heard.clear()
         return Estimate("lost", t, reason=reason)
 
     def update(self, r):
@@ -402,6 +440,8 @@ class Tracker:
         if len(self._recent) < 4:
             return Estimate("searching", r.t, reason="fewer than four anchors heard in the "
                                                      f"last {self.max_window:g} s")
+        if r.t - self._failed[0] < RETRY:
+            return Estimate("searching", r.t, reason=self._failed[1])
         newest = sorted(self._recent.values(), key=lambda v: -v.t)
         # Fresh readings first. A slow scan needs longer to hear four anchors.
         cut = max(self.window, r.t - newest[3].t)
@@ -413,6 +453,7 @@ class Tracker:
             fix = solve([Range(v.anchor, v.dist, math.hypot(v.std, DRIFT * (r.t - v.t)), v.t)
                          for v in use], self.z_min)
         if fix.status != "ok":
+            self._failed = (r.t, fix.reason)
             return Estimate("searching", r.t, reason=fix.reason)
         moved = (START_SPEED * (r.t - min(v.t for v in use))) ** 2 / 3
         if max(fix.cov[i][i] for i in range(3)) + moved > MAX_STD ** 2:
@@ -426,6 +467,7 @@ class Tracker:
             self._p[i + 3][i + 3] = START_SPEED ** 2
         self._refused.clear()
         self._surprise = 1.0
+        self._heard = {tuple(v.anchor): (v.dist, max(v.std, MIN_STD), v.t) for v in use}
         self._recent.clear()
         return self._estimate("tracking", r.t)
 
@@ -480,6 +522,7 @@ class Tracker:
                 for i in range(3):
                     p[i][i] += (error / 10) ** 2
             return self._checked("rejected", r.t, "outlier")
+        self._heard[tuple(r.anchor)] = (r.dist, max(r.std, MIN_STD), r.t)
         gain = [v / s for v in ph]
         for i in range(6):
             x[i] += gain[i] * error
