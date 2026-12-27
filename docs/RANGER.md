@@ -2,7 +2,17 @@
 
 A foreground-only Android app (`Ranger/`, Kotlin and Compose, package `local.beacondesk.ranger`, minSdk 36, targetSdk 37) for a Pixel 10 Pro. It captures readings at the four corners of a TV, sends each corner to [the collector](COLLECTOR.md) as it passes, then streams passive readings. It claims no positions and no directions.
 
-**State: source only. Never compiled, synced, built, installed or run.** No SDK 36 or 37 platform or Kotlin toolchain is installed. `tests/test_ranger.py` reads source text. Expect compile errors on the first build.
+**State: compiles (2026-12-27); never installed or run.** `assembleRelease` gives an unsigned APK. `tests/test_ranger.py` reads source text; `check.py` does not compile.
+
+## Building
+
+SDK, Gradle 9.9.4 and caches live in `D:\BeaconDeskBuild` (JDK 17). The owner accepted the Android SDK licence on 2026-12-27. From the repository root:
+
+```powershell
+$env:GRADLE_USER_HOME='D:\BeaconDeskBuild\gradle-home'; $env:ANDROID_HOME='D:\BeaconDeskBuild\sdk'; $env:ANDROID_USER_HOME='D:\BeaconDeskBuild\android-home'; & D:\BeaconDeskBuild\gradle-9.9.4\bin\gradle.bat -p Ranger --no-daemon :app:assembleRelease
+```
+
+The build is unsigned; signing and installing need the owner's yes. `assembleDebug` would create a debug signing key.
 
 ## Unverified
 
