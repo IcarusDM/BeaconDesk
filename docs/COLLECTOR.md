@@ -1,8 +1,8 @@
 # PC collector
 
-`collector.py` receives the sealed packets of [BEACON.md](BEACON.md) on this PC.
+`collector.py` receives the sealed packets of [BEACON.md](BEACON.md) on this PC, and tells the Ranger app which devices to scan.
 
-**State: source only.** Its packet, WebSocket and loop handling are tested with fake streams. It has never been run, and no socket has been opened.
+**State: source only.** Its packet, WebSocket, loop and scan handling are tested with fake streams and fake radios. It has never been run, no socket has been opened and it has scanned nothing.
 
 ## Use (needs the owner's yes)
 
@@ -33,6 +33,16 @@ A program on this PC that keeps opening connections can still push out a new one
 
 Packets that fail the tag are not rate limited, so junk from a program on this PC costs processor time.
 
+## The device list
+
+While it runs, the collector scans with **this PC's own radios**: Wi-Fi access points through `airwaves.py`, and BLE through `bleak` if it is installed. A radio that cannot be used is named (`unavailable: Bluetooth (ImportError)`) and the other is used alone. A round is about 12 s, then 30 s of rest.
+
+The list is the 15 addresses heard strongest by the PC, BLE and Wi-Fi ranked together on raw RSSI. A BeaconDesk beacon is listed by its `bd-` id, as the app names it. A round that hears nothing keeps the last list. The list is held in memory, never stored, and only its size is printed (`targets=15`). The server's database is not read.
+
+A WebSocket client gets it by sending a sealed hello ([BEACON.md](BEACON.md)); each accepted hello is answered, hellos arriving together once. Nothing is sent to a connection that has not sent a valid one. A hello passes the same time and replay checks as a reading, counts as the connection's accepted packet (so it keeps the slot and the 120 s) and is counted as `hello`. A UDP hello gets no answer. Until a first scan finishes the list is empty.
+
+"Strongest at the PC" is not "nearest the TV", and a device may be out of the phone's range. **A BLE device with a rotating private address (most phones and watches) changes address every several minutes**: its old entry stops matching until a new list is in use, and the app does not take a new one during a calibration. The PC's and the phone's scans also differ, so an address may be heard by one and not the other.
+
 ## Calibration
 
 A packet may add three keys, all or none, for a reading taken with the sender at a TV corner:
@@ -52,7 +62,7 @@ No TxPower is sent, so `calibrate.py`'s -59 dBm at 1 m and wide uncalibrated unc
 
 ## Readings
 
-Held in memory only and lost on exit. Every 10 seconds, if they changed, counts are printed; no ids, addresses or signal values.
+Held in memory only and lost on exit. Every 10 seconds, if they changed, counts are printed, and the list's size after a scan that changes it; no ids, addresses or signal values.
 
 `Collector.recent(max_age_ms=10000)` returns `{(node_id, addr): [Reading, ...]}`, oldest first, for later solving. It is not thread safe: call it from the thread that runs `Server.step`. Nothing calls it yet.
 

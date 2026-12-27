@@ -5,6 +5,9 @@
 Takes sealed "BDB1" packets (docs/BEACON.md) as UDP datagrams or WebSocket binary
 messages. Listens on 127.0.0.1 only. Readings stay in memory; only counts are printed.
 Readings that carry a TV corner are held apart, for calibrate.py.
+
+It also scans with this PC's own radios and answers a WebSocket hello with the strongest
+addresses, sealed "BDT1". That list is held in memory only.
 """
 import argparse
 import base64
@@ -13,9 +16,11 @@ import heapq
 import hmac
 import json
 import re
+import secrets
 import selectors
 import socket
 import sys
+import threading
 import time
 from collections import Counter, OrderedDict, deque
 from typing import NamedTuple
@@ -39,6 +44,9 @@ MAX_CAL_NODES, MAX_CAL_ADDRS = 4, 128     # addresses per corner, PER_PAIR readi
 # A corner is sent in one burst, and another pass of it takes at least 6.8 s. A longer pause
 # than this since its last reading therefore means it was scanned again.
 RESCAN_S = 5
+MAX_TARGETS = 15
+SCAN_EVERY_S, BLE_SCAN_S, SETTLE_S = 30, 8, 4
+WIFI_FRESH_S = 60
 
 KEYS = {"node_id", "t_ms", "tier", "radio", "addr", "rssi", "dist_ft", "std_ft", "ch"}
 CAL_KEYS = {"corner", "w_ft", "h_ft"}   # all or none: a reading taken at a TV corner
@@ -78,16 +86,20 @@ def _mac(key, data):
     return hmac.new(key, data, hashlib.sha256).digest()
 
 
-def unseal(enc, mac, packet):
+def _crypt(enc, nonce, data):
+    stream = b"".join(_mac(enc, nonce + i.to_bytes(4, "big")) for i in range((len(data) + 31) // 32))
+    return bytes(a ^ b for a, b in zip(data, stream))
+
+
+def unseal(enc, mac, packet, magic=b"BDB1"):
     """(nonce, plaintext), or None. The tag is checked before anything is decrypted."""
-    if not 52 <= len(packet) <= MAX_MESSAGE or packet[:4] != b"BDB1":
+    if not 52 <= len(packet) <= MAX_MESSAGE or packet[:4] != magic:
         return None
     body, tag = packet[:-32], packet[-32:]
     if not hmac.compare_digest(tag, _mac(mac, body)):
         return None
     nonce, data = body[4:20], body[20:]
-    stream = b"".join(_mac(enc, nonce + i.to_bytes(4, "big")) for i in range((len(data) + 31) // 32))
-    return nonce, bytes(a ^ b for a, b in zip(data, stream))
+    return nonce, _crypt(enc, nonce, data)
 
 
 def _unique(pairs):
@@ -101,12 +113,27 @@ def _constant(_):
     raise ValueError("not JSON")
 
 
-def parse(plain):
-    """A Reading if every key, type and bound is right, else None."""
+def _object(plain):
     try:
-        data = json.loads(plain.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_constant)
+        return json.loads(plain.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_constant)
     except (ValueError, RecursionError):
         return None
+
+
+def hello_time(plain):
+    """t_ms if the plaintext is an app's hello, else None."""
+    data = _object(plain)
+    if (type(data) is dict and data.keys() == {"hello", "node_id", "t_ms"}
+            and type(data["hello"]) is int and data["hello"] == 1
+            and type(data["node_id"]) is str and NODE.fullmatch(data["node_id"])
+            and type(data["t_ms"]) is int and 0 <= data["t_ms"] <= 2**53):
+        return data["t_ms"]
+    return None
+
+
+def parse(plain):
+    """A Reading if every key, type and bound is right, else None."""
+    data = _object(plain)
     if type(data) is not dict or data.keys() not in (KEYS, KEYS | CAL_KEYS):
         return None
     r = Reading(**data)
@@ -149,6 +176,9 @@ class Collector:
 
     def __init__(self, key, clock=lambda: time.time_ns() // 1_000_000, monotonic=time.monotonic):
         self._enc, self._mac = _mac(key, b"beacon-enc"), _mac(key, b"beacon-mac")
+        # The other direction has its own keys, so neither side accepts its own packets back.
+        self._down_enc, self._down_mac = _mac(key, b"beacon-down-enc"), _mac(key, b"beacon-down-mac")
+        self.targets = ()           # ((radio, addr), ...), replaced whole by the scan thread
         self.clock, self.monotonic = clock, monotonic
         # Nonces are lost on restart. An earlier run may have accepted times up to MAX_FUTURE_MS
         # ahead, so nothing measured before then is taken.
@@ -162,10 +192,22 @@ class Collector:
 
     def _reject(self, reason):
         self.counts[reason] += 1
-        return False
+        return None
 
     def handle(self, packet):
         """One sealed packet from either transport. True if it was kept."""
+        return self.take(packet) is not None
+
+    def listing(self, hello_nonce):
+        """The sealed list, naming the hello it answers so that an old one cannot be replayed."""
+        plain = json.dumps({"re": hello_nonce.hex(), "targets": [list(t) for t in self.targets[:MAX_TARGETS]]},
+                           separators=(",", ":")).encode()
+        nonce = secrets.token_bytes(16)
+        body = b"BDT1" + nonce + _crypt(self._down_enc, nonce, plain)
+        return body + _mac(self._down_mac, body)
+
+    def take(self, packet):
+        """(nonce, whether it is a hello) for a packet that was kept, else None."""
         opened = unseal(self._enc, self._mac, packet)
         if opened is None:
             return self._reject("bad_packet")
@@ -174,18 +216,19 @@ class Collector:
             return self._reject("rate_limited")
         nonce, plain = opened
         reading = parse(plain)
-        if reading is None:
+        t_ms = reading.t_ms if reading else hello_time(plain)
+        if t_ms is None:
             return self._reject("bad_reading")
         now = self.clock()
         while self._expiry and self._expiry[0][0] < now:
             expiry, old = heapq.heappop(self._expiry)
             self._nonces.discard(old)
             self._floor = max(self._floor, expiry)
-        expires = reading.t_ms + MAX_AGE_MS
+        expires = t_ms + MAX_AGE_MS
         # The floor keeps a forgotten nonce refused even if the wall clock steps back.
-        if expires < now or expires <= self._floor or reading.t_ms < self._earliest:
+        if expires < now or expires <= self._floor or t_ms < self._earliest:
             return self._reject("stale")
-        if reading.t_ms > now + MAX_FUTURE_MS:
+        if t_ms > now + MAX_FUTURE_MS:
             return self._reject("future")
         if nonce in self._nonces:
             return self._reject("replay")
@@ -193,10 +236,13 @@ class Collector:
             return self._reject("rate_limited")
         self._nonces.add(nonce)
         heapq.heappush(self._expiry, (expires, nonce))
+        if reading is None:
+            self.counts["hello"] += 1
+            return nonce, True
         self.counts["accepted"] += 1
         if reading.corner is not None:
             self._calibrate(reading)
-            return True
+            return nonce, False
         pair = (reading.node_id, reading.addr)
         if pair not in self._pairs:
             if len(self._pairs) >= MAX_PAIRS:
@@ -204,7 +250,7 @@ class Collector:
             self._pairs[pair] = deque(maxlen=PER_PAIR)
         self._pairs.move_to_end(pair)
         self._pairs[pair].append(reading)
-        return True
+        return nonce, False
 
     def _calibrate(self, r):
         size = (r.w_ft, r.h_ft)
@@ -284,8 +330,10 @@ def upgrade(request):
 
 
 def frame(opcode, payload=b""):
-    """A short unmasked server frame."""
-    return bytes((0x80 | opcode, len(payload))) + payload
+    """An unmasked server frame of under 64 KiB."""
+    size = len(payload)
+    head = bytes((size,)) if size < 126 else b"\x7e" + size.to_bytes(2, "big")
+    return bytes((0x80 | opcode,)) + head + payload
 
 
 class WebSocket:
@@ -322,6 +370,7 @@ class WebSocket:
             if not self.open:
                 self.closed = True
                 self.collector.counts["refused"] += 1
+        hello = None    # hellos that arrive together get one reply
         while not self.closed and len(self.buffer) >= 2:
             first, second = self.buffer[0], self.buffer[1]
             fin, opcode, length, start = first & 0x80, first & 0x0F, second & 0x7F, 2
@@ -356,8 +405,14 @@ class WebSocket:
                 return bytes(out) + self._close(1002)
             self.message = (self.message or b"") + payload
             if fin:
-                self.kept += self.collector.handle(self.message)
+                taken = self.collector.take(self.message)
                 self.message = None
+                if taken:
+                    self.kept += 1
+                    if taken[1]:
+                        hello = taken[0]
+        if hello and not self.closed:
+            out += frame(2, self.collector.listing(hello))
         return bytes(out)
 
 
@@ -448,8 +503,75 @@ class Server:
         stream.close()
 
 
+def rank(heard):
+    """((radio, addr), ...): the MAX_TARGETS strongest of [(radio, addr, rssi)], once each."""
+    best = {}
+    for radio, addr, rssi in heard:
+        if radio not in ("ble", "wifi") or not -127 <= rssi <= -1:
+            continue
+        if MAC.fullmatch(addr):
+            addr = addr.upper()
+        elif not (radio == "ble" and NODE.fullmatch(addr)):
+            continue
+        best[radio, addr] = max(rssi, best.get((radio, addr), rssi))
+    return tuple(sorted(best, key=lambda pair: (-best[pair], pair))[:MAX_TARGETS])
+
+
+def scan_wifi(request=False):
+    """Access points Windows heard in the last WIFI_FRESH_S. request asks for a new scan."""
+    import airwaves
+    rows, _ = airwaves.sample(request)
+    oldest = time.time() - WIFI_FRESH_S
+    return [("wifi", mac.hex(":").upper(), level) for mac, _, _, level, when, *_ in rows if when >= oldest]
+
+
+def scan_ble():
+    import asyncio
+    from bleak import BleakScanner    # optional
+    found = asyncio.run(BleakScanner.discover(timeout=BLE_SCAN_S, return_adv=True))
+    heard = []
+    for address, (_, advert) in found.items():
+        # The app names another BeaconDesk beacon by its id (docs/BEACON.md), so do the same.
+        mark = advert.manufacturer_data.get(0xFFFF, b"")
+        if len(mark) == 7 and mark[:3] == b"BD\x01":
+            address = "bd-" + mark[3:].hex()
+        heard.append(("ble", address, advert.rssi))
+    return heard
+
+
+def scan(wifi=scan_wifi, ble=scan_ble, pause=time.sleep):
+    """(targets, names of the radios that could not be used)."""
+    heard, missing = [], {}
+
+    def attempt(name, action):
+        try:
+            heard.extend(action())
+        except Exception as error:  # the type only: a message could name a device
+            missing[name] = f"{name} ({type(error).__name__})"
+
+    attempt("Wi-Fi", lambda: wifi(True))
+    attempt("Bluetooth", ble)
+    pause(SETTLE_S)     # Windows fills in the requested Wi-Fi scan after a few seconds
+    attempt("Wi-Fi", wifi)
+    return rank(heard), list(missing.values())
+
+
+def keep_scanning(collector, stop, scan=scan, every=SCAN_EVERY_S):
+    """Refresh collector.targets until stop is set. A scan that hears nothing keeps the last list."""
+    shown = None
+    while not stop.is_set():
+        found, missing = scan()
+        if found:
+            collector.targets = found
+        line = f"targets={len(collector.targets)}" + "".join(f" unavailable: {name}" for name in missing)
+        if line != shown:
+            print(line, flush=True)
+            shown = line
+        stop.wait(every)
+
+
 def summary(counts):
-    names = ("accepted", "bad_packet", "bad_reading", "stale", "future", "replay", "rate_limited", "refused")
+    names = ("accepted", "hello", "bad_packet", "bad_reading", "stale", "future", "replay", "rate_limited", "refused")
     return " ".join(f"{name}={counts[name]}" for name in names)
 
 
@@ -477,6 +599,7 @@ def main(argv=None):
             listener.listen(MAX_CONNECTIONS)
             server = Server(collector, udp, listener, selector)
             print(f"Collecting on this PC only: UDP {UDP_PORT}, WebSocket {WS_PORT}. Ctrl+C stops.", flush=True)
+            threading.Thread(target=keep_scanning, args=(collector, threading.Event()), daemon=True).start()
             shown, due = "", 0
             while True:
                 server.step()
