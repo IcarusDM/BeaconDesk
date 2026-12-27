@@ -4,6 +4,7 @@
 
 Takes sealed "BDB1" packets (docs/BEACON.md) as UDP datagrams or WebSocket binary
 messages. Listens on 127.0.0.1 only. Readings stay in memory; only counts are printed.
+Readings that carry a TV corner are held apart, for calibrate.py.
 """
 import argparse
 import base64
@@ -19,6 +20,8 @@ import time
 from collections import Counter, OrderedDict, deque
 from typing import NamedTuple
 
+import calibrate
+
 HOST = "127.0.0.1"  # Deliberately not an option.
 UDP_PORT, WS_PORT = 18871, 18872
 
@@ -32,8 +35,13 @@ MAX_AGE_MS, MAX_FUTURE_MS = 60_000, 10_000
 RATE, BURST = 500, 1000     # messages per second
 MAX_NONCES = 40_000         # above BURST + RATE * 70 s
 MAX_PAIRS, PER_PAIR = 1024, 64
+MAX_CAL_NODES, MAX_CAL_ADDRS = 4, 128     # addresses per corner, PER_PAIR readings each
+# A corner is sent in one burst, and another pass of it takes at least 6.8 s. A longer pause
+# than this since its last reading therefore means it was scanned again.
+RESCAN_S = 5
 
 KEYS = {"node_id", "t_ms", "tier", "radio", "addr", "rssi", "dist_ft", "std_ft", "ch"}
+CAL_KEYS = {"corner", "w_ft", "h_ft"}   # all or none: a reading taken at a TV corner
 NODE = re.compile(r"bd-[0-9a-f]{8}")
 MAC = re.compile(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}")
 
@@ -48,6 +56,9 @@ class Reading(NamedTuple):
     dist_ft: float
     std_ft: float
     ch: int | None
+    corner: int | None = None   # 1 to 4: bottom-left, bottom-right, top-right, top-left
+    w_ft: float | None = None
+    h_ft: float | None = None
 
 
 def load_key(path):
@@ -96,7 +107,7 @@ def parse(plain):
         data = json.loads(plain.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_constant)
     except (ValueError, RecursionError):
         return None
-    if type(data) is not dict or data.keys() != KEYS:
+    if type(data) is not dict or data.keys() not in (KEYS, KEYS | CAL_KEYS):
         return None
     r = Reading(**data)
 
@@ -109,6 +120,9 @@ def parse(plain):
     if not (type(r.node_id) is str and NODE.fullmatch(r.node_id) and whole(r.t_ms, 0, 2**53)
             and whole(r.tier, 3, 3) and r.radio in ("ble", "wifi") and type(r.addr) is str
             and whole(r.rssi, -127, -1) and number(r.dist_ft, 0.3, 1000) and number(r.std_ft, 0.3, 1000)):
+        return None
+    if "corner" in data and not (whole(r.corner, 1, 4) and number(r.w_ft, 0.1, 100)
+                                 and number(r.h_ft, 0.1, 100)):
         return None
     if r.radio == "ble":
         good = r.ch is None and (MAC.fullmatch(r.addr) or NODE.fullmatch(r.addr))
@@ -142,6 +156,7 @@ class Collector:
         self._floor = -1            # latest expiry whose nonce has been forgotten
         self._nonces, self._expiry = set(), []
         self._pairs = OrderedDict()
+        self._calibrations = OrderedDict()  # node_id -> [size, {corner: [last arrival, {pair: deque}]}]
         self._bucket = Bucket(monotonic())
         self.counts = Counter()
 
@@ -178,6 +193,10 @@ class Collector:
             return self._reject("rate_limited")
         self._nonces.add(nonce)
         heapq.heappush(self._expiry, (expires, nonce))
+        self.counts["accepted"] += 1
+        if reading.corner is not None:
+            self._calibrate(reading)
+            return True
         pair = (reading.node_id, reading.addr)
         if pair not in self._pairs:
             if len(self._pairs) >= MAX_PAIRS:
@@ -185,8 +204,41 @@ class Collector:
             self._pairs[pair] = deque(maxlen=PER_PAIR)
         self._pairs.move_to_end(pair)
         self._pairs[pair].append(reading)
-        self.counts["accepted"] += 1
         return True
+
+    def _calibrate(self, r):
+        size = (r.w_ft, r.h_ft)
+        node = self._calibrations.get(r.node_id)
+        if node is None or node[0] != size:
+            node = self._calibrations[r.node_id] = [size, {}]
+        self._calibrations.move_to_end(r.node_id)
+        if len(self._calibrations) > MAX_CAL_NODES:
+            self._calibrations.popitem(last=False)
+        now = self.monotonic()
+        corner = node[1].get(r.corner)
+        if corner is None or now - corner[0] > RESCAN_S:
+            corner = node[1][r.corner] = [now, {}]
+        corner[0] = now
+        pair = (r.radio, r.addr)
+        if pair in corner[1] or len(corner[1]) < MAX_CAL_ADDRS:
+            corner[1].setdefault(pair, deque(maxlen=PER_PAIR)).append(r)
+
+    def calibration(self, node_id):
+        """The corner readings held for one node, however old."""
+        _, corners = self._calibrations.get(node_id, (None, {}))
+        return [r for _, pairs in corners.values() for found in pairs.values() for r in found]
+
+    def anchors(self, node_id):
+        """{(radio, addr): calibrate.Anchor}, or {} until all four corners are held.
+
+        Every wire reading is a signal-strength estimate, so only rssi is used.
+        """
+        size, corners = self._calibrations.get(node_id, (None, {}))
+        if len(corners) < 4:
+            return {}
+        readings = [calibrate.Reading((r.radio, r.addr), r.corner - 1, calibrate.RSSI, r.rssi)
+                    for r in self.calibration(node_id)]
+        return calibrate.solve_anchors(readings, *size)
 
     def recent(self, max_age_ms=10_000):
         """{(node_id, addr): [Reading, ...]} measured in the last max_age_ms, oldest first."""

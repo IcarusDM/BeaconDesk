@@ -143,11 +143,15 @@ class Packet(key: ByteArray) {
 /** The only wire tier the collector accepts: an RSSI estimate. */
 const val WIRE_TIER = 3
 
+/** Where a calibration reading was taken: corner 1 to 4 (BL, BR, TR, TL) and the screen size. */
+data class AtCorner(val corner: Int, val wFt: String, val hFt: String)
+
 /** radio is "ble" or "wifi", addr a MAC (or heard bd- id), ch the Wi-Fi MHz or null for BLE. */
-fun packetJson(nodeId: String, tMs: Long, radio: String, addr: String, rssi: Int, distFt: Double, stdFt: Double, ch: Int?): String {
+fun packetJson(nodeId: String, tMs: Long, radio: String, addr: String, rssi: Int, distFt: Double, stdFt: Double, ch: Int?, at: AtCorner? = null): String {
     val dist = String.format(Locale.US, "%.2f", distFt)
     val std = String.format(Locale.US, "%.2f", stdFt)
-    return """{"node_id":"$nodeId","t_ms":$tMs,"tier":$WIRE_TIER,"radio":"$radio","addr":"$addr","rssi":$rssi,"dist_ft":$dist,"std_ft":$std,"ch":${ch ?: "null"}}"""
+    val corners = if (at == null) "" else ""","corner":${at.corner},"w_ft":${at.wFt},"h_ft":${at.hFt}"""
+    return """{"node_id":"$nodeId","t_ms":$tMs,"tier":$WIRE_TIER,"radio":"$radio","addr":"$addr","rssi":$rssi,"dist_ft":$dist,"std_ft":$std,"ch":${ch ?: "null"}$corners}"""
 }
 
 /** A literal loopback, private or link-local IPv4 address, else null. No name is looked up. */

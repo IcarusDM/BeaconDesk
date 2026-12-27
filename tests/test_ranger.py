@@ -53,12 +53,13 @@ class RangerTests(unittest.TestCase):
         core = code("Core.kt")
         template = re.search(r'return """(\{.*\})"""', core).group(1)
         self.assertEqual(set(re.findall(r'"(\w+)":', template)), collector.KEYS)
+        self.assertIn('$corners}"""', core)
         self.assertIn("const val WIRE_TIER = 3", core)
         for radio, ch, addr in (("ble", "null", "02:00:00:00:00:01"), ("ble", "null", "bd-0a1b2c3d"),
                                 ("wifi", "5180", "02:00:00:00:00:02")):
             values = {"$nodeId": "bd-0a1b2c3d", "$tMs": "1700000000000", "$WIRE_TIER": "3",
                       "$radio": radio, "$addr": addr, "$rssi": "-70", "$dist": "9.04",
-                      "$std": "6.66", '${ch ?: "null"}': ch}
+                      "$std": "6.66", '${ch ?: "null"}': ch, "$corners": ""}
             plain = template
             for name, value in values.items():
                 plain = plain.replace(name, value)
@@ -68,6 +69,27 @@ class RangerTests(unittest.TestCase):
             taker = collector.Collector(key, clock=lambda: now[0], monotonic=lambda: 0.0)
             now[0] = 1700000000000
             self.assertTrue(taker.handle(seal(key, bytes(16), plain.encode())), plain)
+
+    def test_corner_keys_match_the_collector(self):
+        core = code("Core.kt")
+        added = re.search(r'val corners = .*?"""(.*?)"""', core, re.S).group(1)
+        self.assertEqual(set(re.findall(r'"(\w+)":', added)), collector.CAL_KEYS)
+        for name, value in (("corner", "4"), ("wFt", "4.722"), ("hFt", "2.656")):
+            added = added.replace("${at.%s}" % name, value).replace("$" + name, value)
+        plain = ('{"node_id":"bd-0a1b2c3d","t_ms":1,"tier":3,"radio":"ble","addr":"02:00:00:00:00:01",'
+                 '"rssi":-70,"dist_ft":9.04,"std_ft":6.66,"ch":null' + added + "}")
+        self.assertEqual(4, collector.parse(plain.encode()).corner)
+
+    def test_a_corner_is_sent_only_after_it_passes(self):
+        ui = code("MainActivity.kt")
+        # One call, inside passed(); an aborted or failed corner goes to retry(), which clears it.
+        self.assertEqual(ui.count("sendCorner("), 2)
+        passed = ui[ui.index("private fun passed()"):ui.index("private fun sendCorner(")]
+        self.assertIn("sendCorner(corner", passed)
+        retry = ui[ui.index("private fun retry("):ui.index("private fun passed()")]
+        self.assertIn("records[corner].clear()", retry)
+        self.assertNotIn("send", retry)
+        self.assertIn("IDLE_MS", code("Link.kt"))
 
     def test_seal_labels_and_order(self):
         core = code("Core.kt")

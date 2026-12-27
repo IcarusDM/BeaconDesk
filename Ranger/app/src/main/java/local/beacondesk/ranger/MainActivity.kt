@@ -55,7 +55,11 @@ import kotlin.math.sqrt
 
 private val CORNERS = listOf("bottom-left", "bottom-right", "top-right", "top-left")
 
-/** Calibration, live mode and the screen. All state is touched on the main thread and kept in memory. */
+/** Most packets sent for one corner, and per address; under the collector's burst of 1000. */
+private const val CORNER_PACKETS = 500
+private const val PER_ADDRESS = 10
+
+/** Calibration, sending and the screen. All state is touched on the main thread and kept in memory. */
 class MainActivity : ComponentActivity(), SensorEventListener {
     private lateinit var radios: Radios
     private lateinit var nodeId: String
@@ -152,7 +156,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             records[corner].clear()
             message = "Capture stopped: rescan corner ${corner + 1}"
         }
-        stopLive()
+        disconnect()
         super.onStop()
     }
 
@@ -185,7 +189,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     private fun startCorner(which: Int) {
-        stopLive()
         corner = which
         done[which] = false
         records[which].clear()
@@ -205,11 +208,34 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         done[corner] = true
         gate = null
         message = "Corner ${corner + 1} captured"
+        sendCorner(corner)
         val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
         tone.startTone(ToneGenerator.TONE_PROP_ACK, 200)
         main.postDelayed({ tone.release() }, 400)
         if (corner < 3) corner++
     }
+
+    /** Called only for a corner that just passed. The collector drops readings older than 60 s. */
+    private fun sendCorner(which: Int) {
+        val out = link
+        val screen = screenSize()
+        if (out == null || screen == null) {
+            message = "Corner ${which + 1} captured but NOT sent: connect, then start calibration again"
+            return
+        }
+        val at = AtCorner(which + 1, feet(screen.first), feet(screen.second))
+        // Strongest addresses first, a few readings of each, spread over the capture.
+        val groups = records[which].filter { it.radio != "rtt" }.groupBy { it.radio + it.addr }.values
+            .sortedByDescending { group -> group.maxOf { it.rssi } }.take(128)
+        if (groups.isEmpty()) return
+        val each = (CORNER_PACKETS / groups.size).coerceIn(1, PER_ADDRESS)
+        for (group in groups) {
+            val count = minOf(each, group.size)
+            for (i in 0 until count) wire(group[i * group.size / count], at)?.let(out::add)
+        }
+    }
+
+    private fun feet(value: Double) = String.format(Locale.US, "%.3f", value)
 
     private fun heard(record: Record) {
         latest[record.radio + record.addr] = record
@@ -224,18 +250,25 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         send(record)
     }
 
-    /** Passive readings only: the collector accepts wire tier 3 (an RSSI estimate) and no other. */
+    /** Live mode, once all four corners have passed. */
     private fun send(record: Record) {
         val out = link ?: return
-        if (record.radio == "rtt" || record.rssi !in -127..-1) return
-        if (!record.addr.matches(Regex("bd-[0-9a-f]{8}|[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}"))) return
-        if (record.ch != null && record.ch !in 2000..7200) return
+        if (!done.all { it }) return
+        val json = wire(record) ?: return
         val key = record.radio + record.addr
         if (record.measuredMs - (lastSent[key] ?: -1000L) < 200) return // 5 a second per address
         if (lastSent.size > 1024) lastSent.clear()
         lastSent[key] = record.measuredMs
+        out.add(json)
+    }
+
+    /** Passive readings only: the collector accepts wire tier 3 (an RSSI estimate) and no other. */
+    private fun wire(record: Record, at: AtCorner? = null): String? {
+        if (record.radio == "rtt" || record.rssi !in -127..-1) return null
+        if (!record.addr.matches(Regex("bd-[0-9a-f]{8}|[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}"))) return null
+        if (record.ch != null && record.ch !in 2000..7200) return null
         val (dist, std) = estimateFeet(record.radio, record.rssi, calibrated(record.radio, record.addr))
-        out.add(packetJson(nodeId, record.epochMs, record.radio, record.addr, record.rssi, dist, std, record.ch))
+        return packetJson(nodeId, record.epochMs, record.radio, record.addr, record.rssi, dist, std, record.ch, at)
     }
 
     /** TxPower_cal from the typed distance and the median RSSI heard at corner 1, else null. */
@@ -247,7 +280,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         return txPowerCal(median, feet)
     }
 
-    private fun startLive() {
+    private fun connect() {
         val address = privateAddress(host)
         val number = port.toIntOrNull()?.takeIf { it in 1..65535 }
         val key = parseKey(keyText)
@@ -257,10 +290,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         }
         lastSent.clear()
         link = Link(key, address, number).also { it.start() }
-        message = "Live"
+        message = "Ready: each corner is sent as it passes, then live readings"
     }
 
-    private fun stopLive() {
+    private fun disconnect() {
         link?.close()
         link = null
     }
@@ -272,7 +305,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             "21:9" -> 21.0 to 9.0
             else -> (customWide.toDoubleOrNull() ?: return null) to (customHigh.toDoubleOrNull() ?: return null)
         }
-        return if (wide > 0 && high > 0) screenFeet(inches, wide, high) else null
+        if (!(wide > 0 && high > 0)) return null
+        // The collector takes sides from 0.1 to 100 ft.
+        return screenFeet(inches, wide, high).takeIf { it.first in 0.1..100.0 && it.second in 0.1..100.0 }
     }
 
     @Composable
@@ -285,21 +320,33 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             Text("Wi-Fi: ${radios.wifiState}")
             Text("Time: ${latest.values.lastOrNull()?.clock ?: "-"} clock. Id: $nodeId")
 
-            OutlinedTextField(diagonal, { diagonal = it }, label = { Text("TV diagonal, inches") })
+            // A changed size would make the PC drop corners already sent.
+            val unlocked = gate == null && done.none { it }
+            OutlinedTextField(diagonal, { diagonal = it }, label = { Text("TV diagonal, inches") }, enabled = unlocked)
             Row {
                 for (choice in listOf("16:9", "21:9", "custom")) {
-                    Button({ aspect = choice }, enabled = aspect != choice) { Text(choice) }
+                    Button({ aspect = choice }, enabled = unlocked && aspect != choice) { Text(choice) }
                 }
             }
             if (aspect == "custom") {
-                OutlinedTextField(customWide, { customWide = it }, label = { Text("Aspect width") })
-                OutlinedTextField(customHigh, { customHigh = it }, label = { Text("Aspect height") })
+                OutlinedTextField(customWide, { customWide = it }, label = { Text("Aspect width") }, enabled = unlocked)
+                OutlinedTextField(customHigh, { customHigh = it }, label = { Text("Aspect height") }, enabled = unlocked)
             }
             val screen = screenSize()
             if (screen != null) {
                 Text(String.format(Locale.US, "Screen %.3f ft wide, %.3f ft high", screen.first, screen.second))
                 Text("Origin bottom-left: x right, y up, z into the room.")
             }
+
+            OutlinedTextField(host, { host = it }, label = { Text("Collector address (private)") }, enabled = link == null)
+            OutlinedTextField(port, { port = it }, label = { Text("Port") }, enabled = link == null)
+            OutlinedTextField(keyText, { keyText = it }, label = { Text("Shared key (hex)") },
+                visualTransformation = PasswordVisualTransformation(), enabled = link == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
+            Button({ if (link == null) connect() else { disconnect(); message = "Disconnected" } }) {
+                Text(if (link == null) "Connect to collector" else "Disconnect")
+            }
+            link?.let { Text("${it.status}. Sent ${it.sent}") }
 
             Text(message, style = MaterialTheme.typography.titleMedium)
             for (i in 0..3) {
@@ -317,7 +364,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             }
             if (done.any { it }) {
                 Button({
-                    stopLive()
                     gate = null
                     done.fill(false)
                     records.forEach { it.clear() }
@@ -338,18 +384,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         Text(String.format(Locale.US, "TxPower_cal %.1f dBm", it))
                     }
                 }
-            }
-
-            if (done.all { it }) {
-                OutlinedTextField(host, { host = it }, label = { Text("Collector address (private)") }, enabled = link == null)
-                OutlinedTextField(port, { port = it }, label = { Text("Port") }, enabled = link == null)
-                OutlinedTextField(keyText, { keyText = it }, label = { Text("Shared key (hex)") },
-                    visualTransformation = PasswordVisualTransformation(), enabled = link == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
-                Button({ if (link == null) startLive() else { stopLive(); message = "Stopped" } }) {
-                    Text(if (link == null) "Start live" else "Stop")
-                }
-                link?.let { Text("${it.status}. Sent ${it.sent}") }
             }
 
             Text("Heard now")

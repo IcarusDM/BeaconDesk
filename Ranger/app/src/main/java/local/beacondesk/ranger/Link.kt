@@ -22,10 +22,12 @@ class Link(key: ByteArray, private val address: InetAddress, private val port: I
         private set
     @Volatile private var stopped = false
     private val packet = Packet(key)
-    private val queue = ArrayBlockingQueue<String>(256)
+    private val queue = ArrayBlockingQueue<String>(1024)
     private val random = SecureRandom()
     private var socket: Socket? = null
+    private var sentAt = 0L
 
+    /** A whole corner fits: see MainActivity.CORNER_PACKETS. */
     fun add(json: String) {
         while (!queue.offer(json)) queue.poll()
     }
@@ -42,7 +44,10 @@ class Link(key: ByteArray, private val address: InetAddress, private val port: I
                 try {
                     var open = socket
                     // The collector only ever sends a close frame, so any input means reconnect.
-                    if (open != null && open.getInputStream().available() > 0) {
+                    // It also hangs up without one after 120 s idle, so an old socket is not reused.
+                    if (open != null && (open.getInputStream().available() > 0 ||
+                            System.nanoTime() - sentAt > IDLE_MS * 1_000_000)
+                    ) {
                         drop()
                         open = null
                     }
@@ -50,6 +55,7 @@ class Link(key: ByteArray, private val address: InetAddress, private val port: I
                     stream.write(frame(packet.seal(json)))
                     stream.flush()
                     sent++
+                    sentAt = System.nanoTime()
                     status = "Sending (the PC does not confirm)"
                 } catch (failure: IOException) {
                     status = "Send failed: is the collector reachable?"
@@ -61,6 +67,10 @@ class Link(key: ByteArray, private val address: InetAddress, private val port: I
             }
         }
         drop()
+    }
+
+    private companion object {
+        const val IDLE_MS = 60_000L
     }
 
     private fun connect(): Socket {
