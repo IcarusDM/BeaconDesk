@@ -161,6 +161,38 @@ class JavaSource(unittest.TestCase):
             self.assertNotRegex(code(path.name), r"\bLog\.|System\.(out|err)|printStackTrace", path.name)
         self.assertNotRegex(code("MainActivity.java"), r"getIntent|onNewIntent|Extra\(")
 
+    def test_heard_beacon_is_sent_by_node_id(self):
+        radios = code("Radios.java")
+        for text in ("getManufacturerSpecificData(0xFFFF)", "mark == null || mark.length != 7",
+                     "mark[0] != 'B' || mark[1] != 'D' || mark[2] != 1", '"bd-%02x%02x%02x%02x"'):
+            self.assertIn(text, radios)
+        read = radios.split("private void readBle(", 1)[1].split("private void keepWifi(", 1)[0]
+        self.assertIn("record == null", radios)
+        # The throttle is keyed on what is sent, not on the changing MAC.
+        self.assertIn("bleSeen.get(sent)", read)
+        self.assertIn("bleSeen.put(sent, measured)", read)
+        self.assertIn('queue("ble", sent,', read)
+
+    def test_receiver_hears_only_protected_system_broadcasts(self):
+        radios = code("Radios.java")
+        self.assertEqual({"WifiManager.SCAN_RESULTS_AVAILABLE_ACTION", "BluetoothAdapter.ACTION_STATE_CHANGED",
+                          "Intent.ACTION_SCREEN_ON", "Intent.ACTION_SCREEN_OFF"},
+                         set(re.findall(r"filter\.addAction\(([\w.]+)\)", radios)))
+        self.assertIn("Context.RECEIVER_EXPORTED", radios)
+        self.assertNotIn("RECEIVER_NOT_EXPORTED", radios)
+        tick = radios.split("private final Runnable tick", 1)[1].split("BroadcastReceiver changes", 1)[0]
+        self.assertLess(tick.index("noticeAdapterOff();"), tick.index("keepAdvertising();"))
+
+    def test_callbacks_are_stopped_before_a_retry(self):
+        radios = code("Radios.java")
+        self.assertRegex(radios, r"stopAdvertising\(\);\s*advertiser\.startAdvertising\(")
+        self.assertRegex(radios, r"stopScan\(\);\s*scanner\.startScan\(")
+        self.assertRegex(radios, r"void onStartFailure\(int errorCode\) \{\s*stopAdvertising\(\);")
+        self.assertRegex(radios, r"void onScanFailed\(int errorCode\) \{\s*stopScan\(\);")
+        # Stopping must not depend on the flags: a failed start or a missed toggle can leave one registered.
+        self.assertNotIn("if (advertising && advertiser != null)", radios)
+        self.assertNotIn("if (scanning && scanner != null)", radios)
+
     def test_build_script_takes_every_source(self):
         script = (BEACON / "Build.ps1").read_text(encoding="utf-8")
         self.assertIn("Get-ChildItem -Path $PSScriptRoot -Filter *.java", script)

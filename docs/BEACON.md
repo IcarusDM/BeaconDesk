@@ -44,9 +44,10 @@ The app could instead be made the home app to open at startup. It does not offer
 
 ## Behaviour and limits
 
-- BLE: low-latency scan, at most five readings a second per address, restarted every 10 minutes and never more often than every 10 seconds.
+- BLE: low-latency scan, at most five readings a second per `addr` sent, restarted every 10 minutes and never more often than every 10 seconds.
 - **Screen off:** Android stops unfiltered BLE scans. The app then scans with filters only, for BeaconDesk, Apple, Microsoft, Samsung and Google manufacturer data and Eddystone and Fast Pair services. Other devices are missed until the screen is on. "Keep the screen on" works only while the app's screen is showing.
 - Wi-Fi: a scan is requested every 31 seconds (Android allows four in two minutes). Developer options may have "Wi-Fi scan throttling", which this app does not need changed. Wi-Fi is far too slow for tracking fast movement.
+- The app listens for Wi-Fi scan results, Bluetooth on/off and screen on/off with a runtime receiver. It is exported so Bluetooth's own process can reach it; all four broadcasts are ones only the system can send.
 - Readings wait in a 256-entry queue; the oldest is dropped. They are dropped, not stored, without Wi-Fi.
 - UDP is not confirmed. "Sent" means handed to the network, not received.
 - Holding wake and Wi-Fi locks drains a phone battery. Leave a phone on power for long runs.
@@ -76,7 +77,7 @@ The plaintext is one UTF-8 JSON object with exactly these keys:
 | `t_ms` | Unix time in ms of the measurement, from the scan result's own timestamp and the device clock |
 | `tier` | 3 = RSSI estimate. Other values are reserved for later ranging methods |
 | `radio` | `"ble"` or `"wifi"` |
-| `addr` | MAC or BSSID as heard |
+| `addr` | MAC or BSSID as heard, or `bd-xxxxxxxx` for a heard BeaconDesk beacon (below) |
 | `rssi` | dBm |
 | `dist_ft` | estimate, below |
 | `std_ft` | its uncertainty, below |
@@ -91,7 +92,7 @@ BLE: `P1` = -59 dBm at 1 m, `n` = 2.5. Wi-Fi: `P1` = -40 dBm, `n` = 3.0. The 8 i
 
 Device clocks differ. A collector should compare each node's `t_ms` with its arrival time before combining nodes.
 
-A BLE address can be random and can change. The packet does not carry the advertisement's contents, so **a collector cannot tell from these packets which address is another BeaconDesk beacon**.
+**Heard beacons.** When a BLE result carries the advertisement above (company `0xFFFF`, "BD", version 1, 4 id bytes), `addr` is the heard node's `bd-` id instead of its MAC. A collector tells the two apart by the `bd-` prefix, which only occurs with `radio` = `"ble"`. **The id is unauthenticated radio data:** anyone nearby can advertise any id, so a collector must treat it as a claim. Other BLE addresses can be random and can change.
 
 ## Device notes (all untested)
 

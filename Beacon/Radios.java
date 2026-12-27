@@ -9,6 +9,7 @@ import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.content.BroadcastReceiver;
@@ -25,6 +26,7 @@ import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -82,6 +84,7 @@ final class Radios {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!running) return;
+            noticeAdapterOff();
             keepAdvertising();
             keepScanning();
             keepWifi();
@@ -98,8 +101,7 @@ final class Radios {
             } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
                 int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
                 if (state != BluetoothAdapter.STATE_ON) {
-                    stopScan();
-                    stopAdvertising();
+                    bluetoothGone();
                 } else {
                     scanRetryAt = 0;
                     advertiseRetryAt = 0;
@@ -115,8 +117,10 @@ final class Radios {
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
+        // Exported because the Bluetooth stack does not run as the system UID, so a not-exported
+        // receiver can miss it. All four actions are protected: only the system can send them.
         if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(changes, filter, Context.RECEIVER_NOT_EXPORTED);
+            context.registerReceiver(changes, filter, Context.RECEIVER_EXPORTED);
         } else {
             context.registerReceiver(changes, filter);
         }
@@ -139,6 +143,25 @@ final class Radios {
     private BluetoothAdapter adapter() {
         BluetoothManager manager = (BluetoothManager) context.getSystemService(Context.BLUETOOTH_SERVICE);
         return manager == null ? null : manager.getAdapter();
+    }
+
+    /** In case the state broadcast was missed. */
+    private void noticeAdapterOff() {
+        if (!scanning && !advertising) return;
+        try {
+            BluetoothAdapter adapter = adapter();
+            if (adapter != null && adapter.isEnabled()) return;
+        } catch (RuntimeException unknown) {
+            return;
+        }
+        bluetoothGone();
+    }
+
+    private void bluetoothGone() {
+        stopScan();
+        stopAdvertising();
+        advertiseState = "Bluetooth is off or restarting";
+        bleState = "Bluetooth is off or restarting";
     }
 
     private void keepAdvertising() {
@@ -177,6 +200,8 @@ final class Radios {
                     .setIncludeDeviceName(false)
                     .addManufacturerData(0xFFFF, mark)
                     .build();
+            // A callback left registered would fail with "already started" every time.
+            stopAdvertising();
             advertiser.startAdvertising(settings, data, advertiseCallback);
             advertising = true;
             advertiseState = "Starting";
@@ -192,7 +217,7 @@ final class Radios {
         }
 
         @Override public void onStartFailure(int errorCode) {
-            advertising = false;
+            stopAdvertising();
             advertiseState = errorCode == ADVERTISE_FAILED_FEATURE_UNSUPPORTED
                     ? "This device cannot advertise: it listens but is not a beacon"
                     : "Advertising failed (code " + errorCode + ")";
@@ -201,15 +226,15 @@ final class Radios {
     };
 
     private void stopAdvertising() {
-        if (advertising && advertiser != null) {
+        // Harmless when nothing is registered.
+        if (advertiser != null) {
             try {
                 advertiser.stopAdvertising(advertiseCallback);
-            } catch (RuntimeException alreadyOff) {
-                advertiseState = "Off";
+            } catch (RuntimeException adapterOff) {
+                // Stopped again before the next start.
             }
         }
         advertising = false;
-        advertiseState = "Bluetooth is off or restarting";
     }
 
     private void keepScanning() {
@@ -234,6 +259,7 @@ final class Radios {
                     .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                     .build();
             lastScanStart = now;
+            stopScan();
             scanner.startScan(wantFiltered ? screenOffFilters() : null, settings, scanCallback);
             scanning = true;
             filtered = wantFiltered;
@@ -261,11 +287,12 @@ final class Radios {
     }
 
     private void stopScan() {
-        if (scanning && scanner != null) {
+        // Harmless when nothing is registered.
+        if (scanner != null) {
             try {
                 scanner.stopScan(scanCallback);
-            } catch (RuntimeException alreadyOff) {
-                bleState = "Off";
+            } catch (RuntimeException adapterOff) {
+                // Stopped again before the next start.
             }
         }
         scanning = false;
@@ -281,7 +308,7 @@ final class Radios {
         }
 
         @Override public void onScanFailed(int errorCode) {
-            scanning = false;
+            stopScan();
             bleState = "BLE scan failed (code " + errorCode + "), will retry";
             scanRetryAt = SystemClock.elapsedRealtime() + RETRY_MS;
         }
@@ -289,11 +316,22 @@ final class Radios {
 
     private void readBle(ScanResult result) {
         if (!running || result == null || result.getDevice() == null) return;
-        String addr = result.getDevice().getAddress();
+        String node = heardNode(result.getScanRecord());
+        String sent = node != null ? node : result.getDevice().getAddress();
         long measured = result.getTimestampNanos() / 1000000L;
-        Long previous = bleSeen.get(addr);
+        Long previous = bleSeen.get(sent);
         if (previous != null && measured - previous < BLE_REPEAT_MS) return;
-        if (queue("ble", addr, result.getRssi(), measured, null)) bleSeen.put(addr, measured);
+        if (queue("ble", sent, result.getRssi(), measured, null)) bleSeen.put(sent, measured);
+    }
+
+    /** The node id another BeaconDesk beacon advertises, else null. Anyone can forge it. */
+    private static String heardNode(ScanRecord record) {
+        if (record == null) return null;
+        byte[] mark = record.getManufacturerSpecificData(0xFFFF);
+        if (mark == null || mark.length != 7) return null;
+        if (mark[0] != 'B' || mark[1] != 'D' || mark[2] != 1) return null;
+        return String.format(Locale.US, "bd-%02x%02x%02x%02x",
+                mark[3] & 0xff, mark[4] & 0xff, mark[5] & 0xff, mark[6] & 0xff);
     }
 
     private void keepWifi() {
@@ -335,7 +373,9 @@ final class Radios {
 
     /** measured is in milliseconds since boot. Returns false for a reading that cannot be sent. */
     private boolean queue(String radio, String addr, int rssi, long measured, Integer frequency) {
-        if (addr == null || !addr.matches("[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}")) return false;
+        if (addr == null) return false;
+        boolean node = "ble".equals(radio) && addr.matches("bd-[0-9a-f]{8}");
+        if (!node && !addr.matches("[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}")) return false;
         if (rssi >= 0 || rssi < -127) return false;
         long when = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - measured);
         sender.add(Packet.json(nodeId, when, radio, addr, rssi, frequency));
