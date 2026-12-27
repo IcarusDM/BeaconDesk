@@ -4,10 +4,12 @@ import ast
 import asyncio
 import json
 import math
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import atlas
 import server
@@ -81,6 +83,42 @@ class ParseTests(unittest.TestCase):
                 found = dict(lat=LAT, lon=LON, accuracy=30)
                 found[field] = huge
                 self.assertIsNone(server.parse_location(json.dumps(found)))
+
+
+def windows_run(data):
+    """A subprocess.run that starts nothing and hands back data as Windows Python would."""
+    def run(command, **options):
+        stdout = data
+        if any(options.get(name) for name in ("text", "universal_newlines", "encoding", "errors")):
+            # Made-up code page: 0x81 is undefined in cp1252. On Windows a decoding error
+            # ends subprocess's reader thread, so run() returns with stdout None.
+            try:
+                stdout = data.decode(options.get("encoding") or "cp1252", options.get("errors") or "strict")
+            except UnicodeDecodeError:
+                stdout = None
+        return subprocess.CompletedProcess(command, 0, stdout, None)
+    return run
+
+
+class OutputTests(unittest.TestCase):
+    def test_undecodable_byte_keeps_the_addresses(self):
+        listing = (b'"AA-BB-CC-00-11-22","\\Device\\Made-up \x81"\r\n'
+                   b'"AA-BB-CC-00-11-33","x"\r\n')
+
+        async def to_thread(function, *args):
+            return function(*args)
+
+        with mock.patch.object(server.subprocess, "run", windows_run(listing)), \
+                mock.patch.object(server, "asyncio", SimpleNamespace(to_thread=to_thread)):
+            # An event loop needs sockets, which the check forbids. Nothing here ever waits.
+            with self.assertRaises(StopIteration) as done:
+                server.addresses().send(None)
+        self.assertEqual({"AA:BB:CC:00:11:22", "AA:BB:CC:00:11:33"}, done.exception.value)
+
+    def test_missing_output_is_empty_text(self):
+        lost = subprocess.CompletedProcess([], 0, None, None)
+        with mock.patch.object(server.subprocess, "run", return_value=lost):
+            self.assertEqual("", server._run(["made-up"]))
 
 
 class Done(Exception):

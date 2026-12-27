@@ -20,9 +20,10 @@ $w.Stop()
 
 def _run(command):
     try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=45,
+        # A localized Windows can print bytes the codec cannot decode; strict decoding loses all output.
+        return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=45,
                               stdin=subprocess.DEVNULL,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
     except (OSError, subprocess.SubprocessError):
         return ""
 
