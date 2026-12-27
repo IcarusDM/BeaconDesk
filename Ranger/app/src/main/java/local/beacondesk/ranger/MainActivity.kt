@@ -1,0 +1,379 @@
+package local.beacondesk.ranger
+
+import android.Manifest
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import java.security.SecureRandom
+import java.util.Locale
+import kotlin.math.sqrt
+
+private val CORNERS = listOf("bottom-left", "bottom-right", "top-right", "top-left")
+
+/** Calibration, live mode and the screen. All state is touched on the main thread and kept in memory. */
+class MainActivity : ComponentActivity(), SensorEventListener {
+    private lateinit var radios: Radios
+    private lateinit var nodeId: String
+    private val main = Handler(Looper.getMainLooper())
+
+    private val records = List(4) { mutableListOf<Record>() }
+    private val latest = LinkedHashMap<String, Record>()
+    private val lastSent = HashMap<String, Long>()
+    private val done = BooleanArray(4)
+    private var corner = 0
+    private var gate: StillGate? = null
+    private var captureFrom = 0L
+    private var accel = 0.0
+    private var rate = 0.0
+    private var accelAt = 0.0
+    private var rateAt = 0.0
+    private var sampleAt = 0.0
+    private var link: Link? = null
+
+    private var version by mutableIntStateOf(0) // bumped to redraw
+    private var message by mutableStateOf("")
+    private var rangingState by mutableStateOf("RangingManager not asked yet")
+    private var diagonal by mutableStateOf("")
+    private var aspect by mutableStateOf("16:9")
+    private var customWide by mutableStateOf("")
+    private var customHigh by mutableStateOf("")
+    private var host by mutableStateOf("127.0.0.1")
+    private var port by mutableStateOf("18872")
+    private var keyText by mutableStateOf("") // never saved or logged
+    private val truth = mutableStateMapOf<String, String>() // address to typed feet
+
+    private val redraw = object : Runnable {
+        override fun run() {
+            version++
+            main.postDelayed(this, 500)
+        }
+    }
+
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        queryRanging()
+        radios.stop()
+        radios.start()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val preferences = getSharedPreferences("ranger", Context.MODE_PRIVATE)
+        nodeId = preferences.getString("node_id", null)
+            ?: String.format(Locale.US, "bd-%08x", SecureRandom().nextInt()).also {
+                preferences.edit().putString("node_id", it).apply()
+            }
+        radios = Radios(applicationContext, ::heard)
+        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Screen() } } }
+        permissions.launch(
+            arrayOf(
+                Manifest.permission.RANGING,
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+                Manifest.permission.NEARBY_WIFI_DEVICES,
+                "android.permission.ACCESS_LOCAL_NETWORK", // unverified: new for targetSdk 37
+            )
+        )
+    }
+
+    private fun queryRanging() {
+        PlatformRanging(applicationContext).query { methods, text ->
+            radios.phoneMethods = methods
+            rangingState = text
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        radios.start()
+        val sensors = getSystemService(SensorManager::class.java)
+        for (type in intArrayOf(Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_GYROSCOPE)) {
+            val sensor = sensors.getDefaultSensor(type)
+            if (sensor == null) message = "A motion sensor is missing: corners cannot be captured"
+            else sensors.registerListener(this, sensor, 10_000) // microseconds: 100 Hz
+        }
+        main.post(redraw)
+    }
+
+    /** Foreground only: everything stops when the screen leaves. */
+    override fun onStop() {
+        main.removeCallbacks(redraw)
+        getSystemService(SensorManager::class.java).unregisterListener(this)
+        radios.stop()
+        if (gate != null) {
+            gate = null
+            records[corner].clear()
+            message = "Capture stopped: rescan corner ${corner + 1}"
+        }
+        stopLive()
+        super.onStop()
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
+
+    override fun onSensorChanged(event: SensorEvent) {
+        val t = event.timestamp / 1e9
+        val (x, y, z) = event.values
+        val size = sqrt((x * x + y * y + z * z).toDouble())
+        if (event.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) {
+            accel = size
+            accelAt = t
+        } else {
+            rate = size
+            rateAt = t
+        }
+        val current = gate ?: return
+        sampleAt = maxOf(sampleAt, t)
+        // A silent sensor must show as a gap, so nothing is fed until both are fresh.
+        if (sampleAt - minOf(accelAt, rateAt) > StillGate.MAX_SAMPLE_GAP) return
+        val before = current.state
+        when (current.sample(sampleAt, accel, rate)) {
+            StillGate.State.CAPTURING -> if (before == StillGate.State.SETTLING) captureFrom = SystemClock.elapsedRealtime()
+            StillGate.State.PASSED -> passed()
+            StillGate.State.ABORTED ->
+                retry("Movement detected — hold still to rescan corner ${corner + 1}")
+            StillGate.State.FAILED -> retry("Too few packets — hold still to rescan corner ${corner + 1}")
+            StillGate.State.SETTLING -> {}
+        }
+    }
+
+    private fun startCorner(which: Int) {
+        stopLive()
+        corner = which
+        done[which] = false
+        records[which].clear()
+        gate = StillGate()
+        message = "Hold still at corner ${which + 1} (${CORNERS[which]})"
+    }
+
+    private fun retry(why: String) {
+        records[corner].clear()
+        gate = StillGate()
+        message = why
+        getSystemService(VibratorManager::class.java).defaultVibrator
+            .vibrate(VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+
+    private fun passed() {
+        done[corner] = true
+        gate = null
+        message = "Corner ${corner + 1} captured"
+        val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+        tone.startTone(ToneGenerator.TONE_PROP_ACK, 200)
+        main.postDelayed({ tone.release() }, 400)
+        if (corner < 3) corner++
+    }
+
+    private fun heard(record: Record) {
+        latest[record.radio + record.addr] = record
+        if (latest.size > 512) latest.remove(latest.keys.first())
+        val current = gate
+        if (current != null && current.state == StillGate.State.CAPTURING &&
+            record.measuredMs >= captureFrom && records[corner].size < 5000
+        ) {
+            records[corner].add(record)
+            if (record.radio != "rtt") current.packet()
+        }
+        send(record)
+    }
+
+    /** Passive readings only: the collector accepts wire tier 3 (an RSSI estimate) and no other. */
+    private fun send(record: Record) {
+        val out = link ?: return
+        if (record.radio == "rtt" || record.rssi !in -127..-1) return
+        if (!record.addr.matches(Regex("bd-[0-9a-f]{8}|[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}"))) return
+        if (record.ch != null && record.ch !in 2000..7200) return
+        val key = record.radio + record.addr
+        if (record.measuredMs - (lastSent[key] ?: -1000L) < 200) return // 5 a second per address
+        if (lastSent.size > 1024) lastSent.clear()
+        lastSent[key] = record.measuredMs
+        val (dist, std) = estimateFeet(record.radio, record.rssi, calibrated(record.radio, record.addr))
+        out.add(packetJson(nodeId, record.epochMs, record.radio, record.addr, record.rssi, dist, std, record.ch))
+    }
+
+    /** TxPower_cal from the typed distance and the median RSSI heard at corner 1, else null. */
+    private fun calibrated(radio: String, addr: String): Double? {
+        val feet = truth[radio + addr]?.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() } ?: return null
+        val values = records[0].filter { it.radio == radio && it.addr == addr }.map { it.rssi }.sorted()
+        if (values.isEmpty()) return null
+        val median = (values[(values.size - 1) / 2] + values[values.size / 2]) / 2.0
+        return txPowerCal(median, feet)
+    }
+
+    private fun startLive() {
+        val address = privateAddress(host)
+        val number = port.toIntOrNull()?.takeIf { it in 1..65535 }
+        val key = parseKey(keyText)
+        if (address == null || number == null || key == null) {
+            message = "Need a private IPv4 address, a port and a key of at least 32 hex characters (an even number)"
+            return
+        }
+        lastSent.clear()
+        link = Link(key, address, number).also { it.start() }
+        message = "Live"
+    }
+
+    private fun stopLive() {
+        link?.close()
+        link = null
+    }
+
+    private fun screenSize(): Pair<Double, Double>? {
+        val inches = diagonal.toDoubleOrNull()?.takeIf { it > 0 && it <= 1000 } ?: return null
+        val (wide, high) = when (aspect) {
+            "16:9" -> 16.0 to 9.0
+            "21:9" -> 21.0 to 9.0
+            else -> (customWide.toDoubleOrNull() ?: return null) to (customHigh.toDoubleOrNull() ?: return null)
+        }
+        return if (wide > 0 && high > 0) screenFeet(inches, wide, high) else null
+    }
+
+    @Composable
+    private fun Screen() {
+        version // read so that the plain fields above are redrawn
+        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Text("For calibration, turn off Wi-Fi scan throttling in Developer Options.")
+            Text(rangingState)
+            Text("BLE: ${radios.bleState}")
+            Text("Wi-Fi: ${radios.wifiState}")
+            Text("Time: ${latest.values.lastOrNull()?.clock ?: "-"} clock. Id: $nodeId")
+
+            OutlinedTextField(diagonal, { diagonal = it }, label = { Text("TV diagonal, inches") })
+            Row {
+                for (choice in listOf("16:9", "21:9", "custom")) {
+                    Button({ aspect = choice }, enabled = aspect != choice) { Text(choice) }
+                }
+            }
+            if (aspect == "custom") {
+                OutlinedTextField(customWide, { customWide = it }, label = { Text("Aspect width") })
+                OutlinedTextField(customHigh, { customHigh = it }, label = { Text("Aspect height") })
+            }
+            val screen = screenSize()
+            if (screen != null) {
+                Text(String.format(Locale.US, "Screen %.3f ft wide, %.3f ft high", screen.first, screen.second))
+                Text("Origin bottom-left: x right, y up, z into the room.")
+            }
+
+            Text(message, style = MaterialTheme.typography.titleMedium)
+            for (i in 0..3) {
+                val badge = if (done[i]) "DONE" else "-"
+                Text("Corner ${i + 1} ${CORNERS[i]}: $badge (${records[i].size} readings)",
+                    color = if (done[i]) Color.Green else Color.Unspecified)
+            }
+            val next = done.indexOfFirst { !it }
+            val shown = if (gate != null || next < 0) corner else next
+            if (next >= 0 || gate != null) {
+                Diagram(shown, screen?.let { (it.first / it.second).toFloat() } ?: (16f / 9f))
+                Text("Phone upright, screen facing you, top edge at the ${CORNERS[shown]} corner, 1.5 in forward of the bezel.")
+                gate?.let { Text("${it.state.name.lowercase()}: ${it.packets} packets") }
+                Button({ startCorner(shown) }, enabled = gate == null && screen != null) { Text("Scan corner ${shown + 1}") }
+            }
+            if (done.any { it }) {
+                Button({
+                    stopLive()
+                    gate = null
+                    done.fill(false)
+                    records.forEach { it.clear() }
+                    truth.clear()
+                    corner = 0
+                    message = ""
+                }) { Text("Start calibration again") }
+            }
+
+            if (done[0]) {
+                Text("Optional: true distance in feet from the bottom-left corner")
+                val strongest = records[0].filter { it.radio != "rtt" }.distinctBy { it.radio + it.addr }
+                    .sortedByDescending { it.rssi }.take(20)
+                for (device in strongest) {
+                    val key = device.radio + device.addr
+                    OutlinedTextField(truth[key] ?: "", { truth[key] = it }, label = { Text("${device.radio} ${device.addr}") })
+                    calibrated(device.radio, device.addr)?.let {
+                        Text(String.format(Locale.US, "TxPower_cal %.1f dBm", it))
+                    }
+                }
+            }
+
+            if (done.all { it }) {
+                OutlinedTextField(host, { host = it }, label = { Text("Collector address (private)") }, enabled = link == null)
+                OutlinedTextField(port, { port = it }, label = { Text("Port") }, enabled = link == null)
+                OutlinedTextField(keyText, { keyText = it }, label = { Text("Shared key (hex)") },
+                    visualTransformation = PasswordVisualTransformation(), enabled = link == null)
+                Button({ if (link == null) startLive() else { stopLive(); message = "Stopped" } }) {
+                    Text(if (link == null) "Start live" else "Stop")
+                }
+                link?.let { Text("${it.status}. Sent ${it.sent}") }
+            }
+
+            Text("Heard now")
+            for (r in latest.values.sortedByDescending { it.measuredMs }.take(20)) {
+                val distance = r.distFt?.let { String.format(Locale.US, " %.1f ft (std %.1f)", it, r.stdFt ?: 0.0) } ?: ""
+                Text("${r.method} ${r.radio} ${r.addr} ${r.rssi} dBm ${r.ch ?: ""}$distance")
+            }
+        }
+    }
+
+    /** The TV outline, the wanted corner, and the phone with its top edge on it. */
+    @Composable
+    private fun Diagram(which: Int, ratio: Float) {
+        Canvas(Modifier.fillMaxWidth().height(220.dp)) {
+            val wide = minOf(size.width * 0.8f, size.height * 0.55f * ratio)
+            val high = wide / ratio
+            val left = (size.width - wide) / 2
+            val top = size.height * 0.05f
+            drawRect(Color.White, Offset(left, top), Size(wide, high), style = Stroke(4f))
+            val at = Offset(
+                if (which == 1 || which == 2) left + wide else left,
+                if (which < 2) top + high else top,
+            )
+            val phone = Size(size.height * 0.16f, size.height * 0.33f)
+            drawRect(Color.Cyan, Offset(at.x - phone.width / 2, at.y), phone, style = Stroke(5f))
+            drawRect(Color.Cyan.copy(alpha = 0.3f), Offset(at.x - phone.width * 0.4f, at.y + phone.height * 0.08f),
+                Size(phone.width * 0.8f, phone.height * 0.84f))
+            drawCircle(Color.Yellow, 14f, at)
+        }
+    }
+}
