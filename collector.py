@@ -1,0 +1,439 @@
+"""Loopback collector for BeaconDesk Beacon packets. See docs/COLLECTOR.md.
+
+    python collector.py KEY_FILE
+
+Takes sealed "BDB1" packets (docs/BEACON.md) as UDP datagrams or WebSocket binary
+messages. Listens on 127.0.0.1 only. Readings stay in memory; only counts are printed.
+"""
+import argparse
+import base64
+import hashlib
+import heapq
+import hmac
+import json
+import re
+import selectors
+import socket
+import sys
+import time
+from collections import Counter, OrderedDict, deque
+from typing import NamedTuple
+
+HOST = "127.0.0.1"  # Deliberately not an option.
+UDP_PORT, WS_PORT = 18871, 18872
+
+MAX_MESSAGE = 1024          # one sealed packet; a real one is about 220 bytes
+MAX_HEADER = 4096           # WebSocket opening request
+MAX_PENDING = 4096          # unsent replies per connection
+MAX_CONNECTIONS = 4
+HANDSHAKE_S, IDLE_S = 5, 120    # IDLE_S runs from the last accepted packet
+MAX_AGE_MS, MAX_FUTURE_MS = 60_000, 10_000
+RATE, BURST = 500, 1000     # messages per second
+MAX_NONCES = 40_000         # above BURST + RATE * 70 s
+MAX_PAIRS, PER_PAIR = 1024, 64
+
+KEYS = {"node_id", "t_ms", "tier", "radio", "addr", "rssi", "dist_ft", "std_ft", "ch"}
+NODE = re.compile(r"bd-[0-9a-f]{8}")
+MAC = re.compile(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}")
+
+
+class Reading(NamedTuple):
+    node_id: str    # a claim: every holder of the key can use any id
+    t_ms: int
+    tier: int
+    radio: str
+    addr: str       # a bd- id here is unauthenticated radio data
+    rssi: int
+    dist_ft: float
+    std_ft: float
+    ch: int | None
+
+
+def load_key(path):
+    """Hex text as the app accepts it. Errors never quote the file."""
+    try:
+        with open(path, "rb") as stream:
+            text = stream.read(1025)
+    except OSError:
+        raise ValueError("cannot read the key file") from None
+    digits = b"".join(text.split())
+    if len(text) > 1024 or len(digits) % 2 or not re.fullmatch(rb"[0-9a-fA-F]{32,}", digits):
+        raise ValueError("the key file must hold an even number of at least 32 hex characters")
+    return bytes.fromhex(digits.decode("ascii"))
+
+
+def _mac(key, data):
+    return hmac.new(key, data, hashlib.sha256).digest()
+
+
+def unseal(enc, mac, packet):
+    """(nonce, plaintext), or None. The tag is checked before anything is decrypted."""
+    if not 52 <= len(packet) <= MAX_MESSAGE or packet[:4] != b"BDB1":
+        return None
+    body, tag = packet[:-32], packet[-32:]
+    if not hmac.compare_digest(tag, _mac(mac, body)):
+        return None
+    nonce, data = body[4:20], body[20:]
+    stream = b"".join(_mac(enc, nonce + i.to_bytes(4, "big")) for i in range((len(data) + 31) // 32))
+    return nonce, bytes(a ^ b for a, b in zip(data, stream))
+
+
+def _unique(pairs):
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise ValueError("duplicate key")
+    return found
+
+
+def _constant(_):
+    raise ValueError("not JSON")
+
+
+def parse(plain):
+    """A Reading if every key, type and bound is right, else None."""
+    try:
+        data = json.loads(plain.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_constant)
+    except (ValueError, RecursionError):
+        return None
+    if type(data) is not dict or data.keys() != KEYS:
+        return None
+    r = Reading(**data)
+
+    def whole(value, low, high):
+        return type(value) is int and low <= value <= high
+
+    def number(value, low, high):
+        return type(value) in (int, float) and low <= value <= high
+
+    if not (type(r.node_id) is str and NODE.fullmatch(r.node_id) and whole(r.t_ms, 0, 2**53)
+            and whole(r.tier, 3, 3) and r.radio in ("ble", "wifi") and type(r.addr) is str
+            and whole(r.rssi, -127, -1) and number(r.dist_ft, 0.3, 1000) and number(r.std_ft, 0.3, 1000)):
+        return None
+    if r.radio == "ble":
+        good = r.ch is None and (MAC.fullmatch(r.addr) or NODE.fullmatch(r.addr))
+    else:
+        good = whole(r.ch, 2000, 7200) and MAC.fullmatch(r.addr)
+    return r if good else None
+
+
+class Bucket:
+    def __init__(self, now):
+        self.tokens, self.last = BURST, now
+
+    def take(self, now):
+        self.tokens = min(BURST, self.tokens + max(0, now - self.last) * RATE)
+        self.last = now
+        if self.tokens < 1:
+            return False
+        self.tokens -= 1
+        return True
+
+
+class Collector:
+    """Checks packets and holds recent readings. Not thread safe."""
+
+    def __init__(self, key, clock=lambda: time.time_ns() // 1_000_000, monotonic=time.monotonic):
+        self._enc, self._mac = _mac(key, b"beacon-enc"), _mac(key, b"beacon-mac")
+        self.clock, self.monotonic = clock, monotonic
+        # Nonces are lost on restart, so nothing measured before this start is taken.
+        self._started = clock()
+        self._floor = -1            # latest expiry whose nonce has been forgotten
+        self._nonces, self._expiry = set(), []
+        self._pairs = OrderedDict()
+        self._bucket = Bucket(monotonic())
+        self.counts = Counter()
+
+    def _reject(self, reason):
+        self.counts[reason] += 1
+        return False
+
+    def handle(self, packet):
+        """One sealed packet from either transport. True if it was kept."""
+        opened = unseal(self._enc, self._mac, packet)
+        if opened is None:
+            return self._reject("bad_packet")
+        # After the tag check, so junk without the key cannot use up the allowance.
+        if not self._bucket.take(self.monotonic()):
+            return self._reject("rate_limited")
+        nonce, plain = opened
+        reading = parse(plain)
+        if reading is None:
+            return self._reject("bad_reading")
+        now = self.clock()
+        while self._expiry and self._expiry[0][0] < now:
+            expiry, old = heapq.heappop(self._expiry)
+            self._nonces.discard(old)
+            self._floor = max(self._floor, expiry)
+        expires = reading.t_ms + MAX_AGE_MS
+        # The floor keeps a forgotten nonce refused even if the wall clock steps back.
+        if expires < now or expires <= self._floor or reading.t_ms < self._started:
+            return self._reject("stale")
+        if reading.t_ms > now + MAX_FUTURE_MS:
+            return self._reject("future")
+        if nonce in self._nonces:
+            return self._reject("replay")
+        if len(self._nonces) >= MAX_NONCES:     # never forget a live nonce to make room
+            return self._reject("rate_limited")
+        self._nonces.add(nonce)
+        heapq.heappush(self._expiry, (expires, nonce))
+        pair = (reading.node_id, reading.addr)
+        if pair not in self._pairs:
+            if len(self._pairs) >= MAX_PAIRS:
+                self._pairs.popitem(last=False)
+            self._pairs[pair] = deque(maxlen=PER_PAIR)
+        self._pairs.move_to_end(pair)
+        self._pairs[pair].append(reading)
+        self.counts["accepted"] += 1
+        return True
+
+    def recent(self, max_age_ms=10_000):
+        """{(node_id, addr): [Reading, ...]} measured in the last max_age_ms, oldest first."""
+        oldest = self.clock() - max_age_ms
+        found = {}
+        for pair, readings in self._pairs.items():
+            fresh = sorted((r for r in readings if r.t_ms >= oldest), key=lambda r: r.t_ms)
+            if fresh:
+                found[pair] = fresh
+        return found
+
+
+def upgrade(request):
+    """(accepted, HTTP response) for a WebSocket opening request without its blank line."""
+    refused = False, b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+    try:
+        first, *lines = request.decode("ascii").split("\r\n")
+    except UnicodeDecodeError:
+        return refused
+    headers = {}
+    for line in lines:
+        name, colon, value = line.partition(":")
+        name = name.lower()
+        if not colon or not name or name != name.strip() or name in headers:
+            return refused
+        headers[name] = value.strip()
+    # Browsers always send Origin, so no web page can use this port.
+    if "origin" in headers or "sec-websocket-origin" in headers:
+        return False, b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+    key = headers.get("sec-websocket-key", "")
+    try:
+        sized = len(base64.b64decode(key, validate=True)) == 16
+    except ValueError:
+        sized = False
+    tokens = [t.strip() for t in headers.get("connection", "").lower().split(",")]
+    if not (first.startswith("GET /") and first.endswith(" HTTP/1.1") and sized and "upgrade" in tokens
+            and headers.get("upgrade", "").lower() == "websocket"
+            and headers.get("sec-websocket-version") == "13"):
+        return refused
+    accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest())
+    return True, (b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                  b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
+
+
+def frame(opcode, payload=b""):
+    """A short unmasked server frame."""
+    return bytes((0x80 | opcode, len(payload))) + payload
+
+
+class WebSocket:
+    """One connection as bytes in, bytes out. Once closed is set, send the reply and hang up."""
+
+    def __init__(self, collector):
+        self.collector = collector
+        self.buffer = bytearray()
+        self.message = None         # fragments of an unfinished binary message
+        self.open = self.closed = False
+        self.kept = 0
+        self._bucket = Bucket(collector.monotonic())
+
+    def _close(self, code):
+        self.closed = True
+        self.buffer.clear()
+        return frame(8, code.to_bytes(2, "big"))
+
+    def feed(self, data):
+        if self.closed:
+            return b""
+        self.buffer += data
+        out = bytearray()
+        if not self.open:
+            end = self.buffer.find(b"\r\n\r\n")
+            if end < 0 and len(self.buffer) <= MAX_HEADER:
+                return b""
+            if not 0 <= end <= MAX_HEADER:
+                self.closed = True
+                return b""
+            self.open, response = upgrade(bytes(self.buffer[:end]))
+            del self.buffer[:end + 4]
+            out += response
+            if not self.open:
+                self.closed = True
+                self.collector.counts["refused"] += 1
+        while not self.closed and len(self.buffer) >= 2:
+            first, second = self.buffer[0], self.buffer[1]
+            fin, opcode, length, start = first & 0x80, first & 0x0F, second & 0x7F, 2
+            if first & 0x70 or not second & 0x80:           # reserved bits, or unmasked
+                return bytes(out) + self._close(1002)
+            if length == 127:
+                return bytes(out) + self._close(1009)
+            if length == 126:
+                if len(self.buffer) < 4:
+                    break
+                length, start = int.from_bytes(self.buffer[2:4], "big"), 4
+            if length + len(self.message or b"") > MAX_MESSAGE:
+                return bytes(out) + self._close(1009)
+            if len(self.buffer) < start + 4 + length:
+                break
+            mask = self.buffer[start:start + 4]
+            payload = bytes(b ^ mask[i & 3] for i, b in enumerate(self.buffer[start + 4:start + 4 + length]))
+            del self.buffer[:start + 4 + length]
+            if not self._bucket.take(self.collector.monotonic()):
+                return bytes(out) + self._close(1008)
+            if opcode >= 8:
+                if not fin or length > 125 or opcode > 10:
+                    return bytes(out) + self._close(1002)
+                if opcode == 8:
+                    return bytes(out) + self._close(1000)
+                if opcode == 9:
+                    out += frame(10, payload)
+                continue
+            if opcode == 1:
+                return bytes(out) + self._close(1003)
+            if opcode not in (0, 2) or (opcode == 0) == (self.message is None):
+                return bytes(out) + self._close(1002)
+            self.message = (self.message or b"") + payload
+            if fin:
+                self.kept += self.collector.handle(self.message)
+                self.message = None
+        return bytes(out)
+
+
+class Server:
+    """Moves bytes between non-blocking sockets and a Collector. One thread."""
+
+    def __init__(self, collector, udp, listener, selector):
+        self.collector, self.udp, self.listener, self.selector = collector, udp, listener, selector
+        self.clients = {}       # socket -> [WebSocket, deadline, unsent bytes]
+        for stream in (udp, listener):
+            stream.setblocking(False)
+            selector.register(stream, selectors.EVENT_READ)
+
+    def step(self, timeout=0.5):
+        for key, _ in self.selector.select(timeout):
+            if key.fileobj is self.udp:
+                self._datagram()
+            elif key.fileobj is self.listener:
+                self._accept()
+            elif key.fileobj in self.clients:
+                self._read(key.fileobj)
+        now = self.collector.monotonic()
+        for stream, (session, deadline, unsent) in list(self.clients.items()):
+            if unsent:
+                self._send(stream)
+            if stream in self.clients and (now > deadline or session.closed):
+                self._drop(stream)
+
+    def _datagram(self):
+        try:
+            packet, _ = self.udp.recvfrom(MAX_MESSAGE + 1)
+        except OSError:     # Windows raises for a datagram larger than the buffer
+            self.collector.counts["bad_packet"] += 1
+            return
+        self.collector.handle(packet)
+
+    def _accept(self):
+        try:
+            stream, _ = self.listener.accept()
+        except OSError:
+            return
+        if len(self.clients) >= MAX_CONNECTIONS:
+            self.collector.counts["refused"] += 1
+            stream.close()
+            return
+        stream.setblocking(False)
+        self.clients[stream] = [WebSocket(self.collector), self.collector.monotonic() + HANDSHAKE_S, bytearray()]
+        self.selector.register(stream, selectors.EVENT_READ)
+
+    def _read(self, stream):
+        client = self.clients[stream]
+        session = client[0]
+        try:
+            data = stream.recv(4096)
+        except BlockingIOError:
+            return
+        except OSError:
+            data = b""
+        if not data:
+            self._drop(stream)
+            return
+        was_open, kept = session.open, session.kept
+        client[2] += session.feed(data)
+        if session.kept > kept or session.open > was_open:
+            client[1] = self.collector.monotonic() + IDLE_S
+        self._send(stream)
+
+    def _send(self, stream):
+        unsent = self.clients[stream][2]
+        try:
+            if unsent:
+                del unsent[:stream.send(unsent)]
+        except BlockingIOError:
+            pass
+        except OSError:
+            self._drop(stream)
+            return
+        if len(unsent) > MAX_PENDING:
+            self._drop(stream)
+
+    def _drop(self, stream):
+        del self.clients[stream]
+        self.selector.unregister(stream)
+        stream.close()
+
+
+def summary(counts):
+    names = ("accepted", "bad_packet", "bad_reading", "stale", "future", "replay", "rate_limited", "refused")
+    return " ".join(f"{name}={counts[name]}" for name in names)
+
+
+def _bound(kind, port):
+    stream = socket.socket(socket.AF_INET, kind)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows: no one else may share the port
+        stream.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    stream.bind((HOST, port))
+    return stream
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Collect BeaconDesk Beacon packets on this PC only.")
+    parser.add_argument("key_file", help="file holding the shared key in hex")
+    args = parser.parse_args(argv)
+    try:
+        key = load_key(args.key_file)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    collector = Collector(key)
+    try:
+        with _bound(socket.SOCK_DGRAM, UDP_PORT) as udp, _bound(socket.SOCK_STREAM, WS_PORT) as listener, \
+                selectors.DefaultSelector() as selector:
+            listener.listen(MAX_CONNECTIONS)
+            server = Server(collector, udp, listener, selector)
+            print(f"Collecting on this PC only: UDP {UDP_PORT}, WebSocket {WS_PORT}. Ctrl+C stops.", flush=True)
+            shown, due = "", 0
+            while True:
+                server.step()
+                if time.monotonic() >= due:
+                    line, due = summary(collector.counts), time.monotonic() + 10
+                    if line != shown:
+                        print(line, flush=True)
+                        shown = line
+    except KeyboardInterrupt:
+        print(summary(collector.counts))
+        return 0
+    except OSError:
+        print("cannot listen: is a port already in use?", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
