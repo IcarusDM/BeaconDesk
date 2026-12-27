@@ -23,7 +23,11 @@ class Clock:
         self.ms, self.s = NOW, 100.0
 
     def make(self, key=KEY):
-        return c.Collector(key, clock=lambda: self.ms, monotonic=lambda: self.s)
+        """A collector started long enough ago to take packets measured now."""
+        now, self.ms = self.ms, self.ms - c.MAX_FUTURE_MS
+        collector = c.Collector(key, clock=lambda: self.ms, monotonic=lambda: self.s)
+        self.ms = now
+        return collector
 
 
 def reading(**changes):
@@ -85,6 +89,16 @@ class Packets(unittest.TestCase):
         self.assertTrue(self.collector.handle(packet(1, t_ms=self.clock.ms)))
         self.clock.ms = NOW + 1
         self.assertFalse(self.collector.handle(old))
+
+    def test_replay_after_a_restart_is_refused(self):
+        def start():
+            return c.Collector(KEY, clock=lambda: self.clock.ms, monotonic=lambda: self.clock.s)
+
+        first = start()
+        ahead = packet(t_ms=NOW + c.MAX_FUTURE_MS)
+        self.assertTrue(first.handle(ahead))
+        self.clock.ms = NOW + 1
+        self.assertFalse(start().handle(ahead))
 
     def test_stale_future_and_from_before_the_start(self):
         self.assertFalse(self.collector.handle(packet(1, t_ms=NOW - 1)))
@@ -275,21 +289,49 @@ class Loop(unittest.TestCase):
         self.assertEqual((1, 1), (self.collector.counts["accepted"], self.collector.counts["bad_packet"]))
 
     def test_connection_limit_and_end_of_stream(self):
-        streams = [Stream(b"") for _ in range(c.MAX_CONNECTIONS + 1)]
+        streams = [Stream(REQUEST, masked(packet(n)), b"") for n in range(c.MAX_CONNECTIONS)]
         for stream in streams:
             self.connect(stream)
+            self.step(stream)
+            self.step(stream)
+        refused = Stream()
+        self.connect(refused)     # every slot has had a packet accepted
+        self.assertTrue(refused.closed)
         self.assertEqual(c.MAX_CONNECTIONS, len(self.server.clients))
-        self.assertTrue(streams[-1].closed)
         self.step(streams[0])
         self.assertTrue(streams[0].closed)
         self.assertNotIn(streams[0], self.selector.registered)
 
-    def test_deadlines_move_only_for_the_handshake_and_accepted_packets(self):
+    def test_an_upgrade_without_a_packet_does_not_hold_a_slot_for_long(self):
+        silent = Stream(REQUEST)
+        self.connect(silent)
+        self.step(silent)
+        self.clock.s += 30
+        self.step()
+        self.assertTrue(silent.closed)
+
+    def test_full_slots_give_way_to_a_new_connection_until_packets_are_accepted(self):
+        proven = Stream(REQUEST, masked(packet()))
+        self.connect(proven)
+        self.step(proven)
+        self.step(proven)
+        silent = [Stream(REQUEST) for _ in range(c.MAX_CONNECTIONS - 1)]
+        for stream in silent:
+            self.connect(stream)
+            self.step(stream)
+        newcomer = Stream()
+        self.connect(newcomer)
+        self.assertIn(newcomer, self.server.clients)
+        self.assertEqual([True] + [False] * (len(silent) - 1), [s.closed for s in silent])
+        self.assertFalse(proven.closed)
+        self.assertEqual(c.MAX_CONNECTIONS, len(self.server.clients))
+
+    def test_deadlines_move_only_for_accepted_packets(self):
         slow, live = Stream(b"GET "), Stream(REQUEST, masked(packet()), masked(b"", opcode=9))
         self.connect(slow)
         self.connect(live)
         self.step(slow, live)
-        self.clock.s += c.HANDSHAKE_S + 1
+        self.clock.s += c.FIRST_PACKET_S + 1
         self.step(live)
         self.assertTrue(slow.closed)
         self.assertEqual(1, self.collector.counts["accepted"])

@@ -21,13 +21,15 @@ It listens on 127.0.0.1 only and has no option to change that. A LAN listener is
 
 - Tag compared in constant time before decrypting.
 - Exact JSON keys (no duplicates), types and bounds. `tier` must be 3.
-- `t_ms` no older than 60 s, no more than 10 s ahead of the PC clock, and not before the collector started. A device whose clock is further out is counted as `stale` or `future` and dropped.
+- `t_ms` no older than 60 s, no more than 10 s ahead of the PC clock, and at least 10 s after the collector started, so a packet accepted before a restart cannot be sent again. **Readings from roughly the first 10 s after a start are dropped** and counted as `stale`. A device whose clock is further out is counted as `stale` or `future` and dropped.
 - Each nonce is remembered while its packet could still be accepted.
 - A WebSocket request with an `Origin` header is refused (403), so web pages cannot use the port.
 
 ## Limits
 
-1024 bytes a message; 4 connections; 5 s to finish the opening request; a connection is closed 120 s after its last accepted packet; 500 packets a second (burst 1000), and the same for frames on one connection; 1024 `(node_id, addr)` pairs of 64 readings each.
+1024 bytes a message; 4 connections; a new connection has 10 s to get a packet accepted, then is closed 120 s after its last accepted one; when all 4 slots are taken, the oldest connection with nothing accepted makes way for a new one (if all 4 have had a packet accepted, the new one is refused); 500 packets a second (burst 1000), and the same for frames on one connection; 1024 `(node_id, addr)` pairs of 64 readings each.
+
+A program on this PC that keeps opening connections can still push out a new one before its first packet arrives.
 
 Packets that fail the tag are not rate limited, so junk from a program on this PC costs processor time.
 

@@ -26,7 +26,8 @@ MAX_MESSAGE = 1024          # one sealed packet; a real one is about 220 bytes
 MAX_HEADER = 4096           # WebSocket opening request
 MAX_PENDING = 4096          # unsent replies per connection
 MAX_CONNECTIONS = 4
-HANDSHAKE_S, IDLE_S = 5, 120    # IDLE_S runs from the last accepted packet
+# A new connection has FIRST_PACKET_S to get a packet accepted; IDLE_S runs from the last one.
+FIRST_PACKET_S, IDLE_S = 10, 120
 MAX_AGE_MS, MAX_FUTURE_MS = 60_000, 10_000
 RATE, BURST = 500, 1000     # messages per second
 MAX_NONCES = 40_000         # above BURST + RATE * 70 s
@@ -135,8 +136,9 @@ class Collector:
     def __init__(self, key, clock=lambda: time.time_ns() // 1_000_000, monotonic=time.monotonic):
         self._enc, self._mac = _mac(key, b"beacon-enc"), _mac(key, b"beacon-mac")
         self.clock, self.monotonic = clock, monotonic
-        # Nonces are lost on restart, so nothing measured before this start is taken.
-        self._started = clock()
+        # Nonces are lost on restart. An earlier run may have accepted times up to MAX_FUTURE_MS
+        # ahead, so nothing measured before then is taken.
+        self._earliest = clock() + MAX_FUTURE_MS
         self._floor = -1            # latest expiry whose nonce has been forgotten
         self._nonces, self._expiry = set(), []
         self._pairs = OrderedDict()
@@ -166,7 +168,7 @@ class Collector:
             self._floor = max(self._floor, expiry)
         expires = reading.t_ms + MAX_AGE_MS
         # The floor keeps a forgotten nonce refused even if the wall clock steps back.
-        if expires < now or expires <= self._floor or reading.t_ms < self._started:
+        if expires < now or expires <= self._floor or reading.t_ms < self._earliest:
             return self._reject("stale")
         if reading.t_ms > now + MAX_FUTURE_MS:
             return self._reject("future")
@@ -347,10 +349,14 @@ class Server:
             return
         if len(self.clients) >= MAX_CONNECTIONS:
             self.collector.counts["refused"] += 1
-            stream.close()
-            return
+            # Oldest first. One that has had a packet accepted holds the key and keeps its slot.
+            unproven = next((s for s, (session, _, _) in self.clients.items() if not session.kept), None)
+            if unproven is None:
+                stream.close()
+                return
+            self._drop(unproven)
         stream.setblocking(False)
-        self.clients[stream] = [WebSocket(self.collector), self.collector.monotonic() + HANDSHAKE_S, bytearray()]
+        self.clients[stream] = [WebSocket(self.collector), self.collector.monotonic() + FIRST_PACKET_S, bytearray()]
         self.selector.register(stream, selectors.EVENT_READ)
 
     def _read(self, stream):
@@ -365,9 +371,9 @@ class Server:
         if not data:
             self._drop(stream)
             return
-        was_open, kept = session.open, session.kept
+        kept = session.kept
         client[2] += session.feed(data)
-        if session.kept > kept or session.open > was_open:
+        if session.kept > kept:
             client[1] = self.collector.monotonic() + IDLE_S
         self._send(stream)
 
