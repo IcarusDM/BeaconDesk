@@ -18,7 +18,7 @@ The project is LemonSPY/BeaconDesk (private). Start at the repository root.
 5. Answered: the owner said yes on 2026-12-26, and the Director restarted the keeper and the monitor at 16:52. `serve.py status` showed both up, so the server Python merged through R12 is running. A PC position clicked on the map before the restart still counts as 4 m: set it again.
 6. May the phone app be built and installed, so F1 reaches the Pixel? Blocks F1 being live. Recommendation: yes, together with question 4.
 7. Should any feature the rebuild removed come back, such as arrival alerts, Remote ID or export (R9 G3 finding 3)? Blocks G4. Recommendation: choose now that W1 is in.
-8. May the Director measure one day of real database growth (R9 G3 finding 1)? Shows whether the W1 limit is enough; blocks nothing. Recommendation: yes, sizes only.
+8. Answered: the owner said yes on 2026-12-26, sizes and file ending only. Baseline at 2026-12-26 21:39: `history.db` 150,921,216 bytes, `-wal` 4,214,792, `-shm` 32,768. The second reading is due about 21:43 on 2026-12-27. Vendor list (F18): 3,211,537 bytes, ends with a newline, not rewritten by the 16:52 restart; entries were not counted.
 
 ## Next action
 
