@@ -99,7 +99,7 @@ Device clocks differ. A collector should compare each node's `t_ms` with its arr
 
 ## Device notes (all untested)
 
-- **Echo Show 5 on LineageOS:** the version and generation are not recorded; community builds are often 18.1 (Android 11, API 30). Unknown: whether its Bluetooth can advertise (the screen says if not), how reliable its clock is, and whether boot and overlay behaviour match stock Android. No GPS or Google services are used. The screen scrolls on 960x480.
+- **Echo Show 8 on LineageOS** (the owner confirmed the model on 2026-12-27; adb reports `crown`): the version is not recorded. Unknown: whether its Bluetooth can advertise (the screen says if not), how reliable its clock is, and whether boot and overlay behaviour match stock Android. No GPS or Google services are used. The screen scrolls on small displays.
 - **Pixel 10 Pro:** newer Android may tighten background limits.
 
 ## Not covered
