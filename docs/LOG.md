@@ -211,3 +211,7 @@ Covered: the changed Python, new dashboard files, changed tests, deleted `presen
 ## R16, R14 targets (2026-12-27)
 
 - `collector.py` lists the 15 devices the PC hears strongest and Ranger records only those; a moved corner restarts by itself; the bottom corners are scanned upside down. Merged through `alpha-latest` as 9963b19. Source only.
+
+## R17, F19 (2026-12-27)
+
+- `server._run` replaces undecodable bytes and never returns None. Merged through `alpha-latest` as c425721. S2 left: it needs a keeper restart to take effect.

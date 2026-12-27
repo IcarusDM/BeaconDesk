@@ -35,7 +35,7 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | D1 | integrated | Every path that upgrades an old database saves a copy first. | Core | nothing |
 | D2 | proposed | Prove export and restore on real data. | Director | owner |
 | S1 | proposed | Drop the legacy `X-Receiver` raw-key header once no phone app at 1.6 or older is installed. | Core | owner confirms the phone |
-| S2 | proposed | Rotate `monitor.log` while running, not only at monitor start. | Core | nothing |
+| S2 | proposed | Rotate `monitor.log` while running, not only at monitor start. Lives in `serve.py`, so it applies only after a keeper restart; Windows will not rename a log the monitor holds open. | Core | nothing |
 | M1 | proposed | Offline UI tests in `tests/ui/`; today the dashboard scripts are only syntax-checked. | Map | nothing |
 | G3 | integrated | Review `5c73645..aa698f6` (the rebuild), which has no review record. | Core | nothing |
 | F1 | integrated | Null checks in the phone's BLE batch (R7 finding 1). | Core | phone build: owner |
@@ -60,7 +60,7 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | F16 | proposed | No test would notice the "Use automatic location" button missing from `index.html` (Map lead). | Map | nothing |
 | F17 | integrated | R12 review, minor: `parse_location` does not catch `OverflowError`, so a huge number from Windows Location would end the `locate` task. | Core | nothing |
 | F18 | proposed | R12 review, minor: a good vendor download is dropped if it cannot be written; the "incomplete local copy" status is shown nowhere; the 10,000-entry and final-newline rules are unchecked against the real list. | Core | checking the real list: owner |
-| F19 | proposed | R15 review, from reading code only: if `getmac` output cannot be decoded, `server.parse_addresses` gets None and the `locate` task ends before its first fix. | Core | nothing |
+| F19 | integrated | R15 review, from reading code only: if `getmac` output cannot be decoded, `server.parse_addresses` gets None and the `locate` task ends before its first fix. | Core | nothing |
 | F20 | proposed | R14 review, minor: corner 1 has no in-app way to stop its automatic restart; a `rank()` error would end the collector's scan thread silently; a phone and PC clock mismatch shows no reason; the screen can turn while the TV size is typed; the collector keeps old corners after "Start calibration again". | Core | the "beacondesk" chat holds these files |
 | H1 | integrated | HQ git blocks installed in the main checkout and tried on Windows (2026-12-27, HQ 27b4115). Without the flag, `main` can still be moved back to a commit already on `origin/main`. | Director | nothing |
 | H2 | proposed | Check what each chat app supports: nested lead chats, renaming, closing and ignoring input. | Director | nothing |

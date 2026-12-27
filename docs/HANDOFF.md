@@ -8,6 +8,15 @@ The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository roo
 - Scope: F19, one builder, files `server.py` and `tests/test_location.py`. No reviewer unless the diff touches something the gates name.
 - S2 was not picked: it lives in `serve.py`, so it would not apply until a keeper restart (owner), and Windows will not rename a log the monitor holds open, so it needs a riskier rewrite of how output is collected.
 
+- Completed: F19. 5d53161 (builder), 8026bd0 (alpha-latest), c425721 on `main`, pushed. A byte the codec cannot decode no longer loses the whole `getmac` or location output. Failed first: 1 error and 1 failure of 365.
+- Check: 365 Python tests and the dashboard checks passed on 8026bd0 and c425721. No reviewer: the Director read the whole diff and it touches nothing the gates name. No failures or crashes.
+- Actual cost: 5-hour 18% to 19%, weekly 11% unchanged, about 4 minutes to the push, no owner time.
+- Python applies at the next monitor start (also F17 from R15). No restart was asked for or done.
+- Not tested: real `getmac` or PowerShell, a localized Windows (the bug was never reproduced for real), the running monitor and its locate task.
+- Open branches: the "beacondesk" chat's `build/bd-R13-*` and `build/bd-R14-targets`, untouched. Questions: unchanged (1-4, 6, 7, 9, 10).
+- Still due: the second database size reading, about 21:43 on 2026-12-27 (question 8). No reminder exists.
+- Next action: little of value is ready without the owner. Left are small Map items (M1, F15, F16, F11, F12) and S2. Recommendation: no further automatic cycle until a question above is answered, unless test coverage on the screen (M1, F15, F16) is wanted.
+
 ## R16, gate `ready/core-R14-targets` (2026-12-27)
 
 - Cost card (before the round): about 5% of the 5-hour window and 1% of the weekly window, 20 minutes, no owner time, confidence medium. Usage at 09:43Z: 5-hour 16%, weekly 11%. Fits.

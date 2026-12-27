@@ -37,7 +37,7 @@ Spec notes: TV plane axes are x right, y up, z out into the room; keep z >= 0. W
 
 F17 done. R16 merged `ready/core-R14-targets` (not built or installed; question 10 in HANDOFF).
 
-Next, without the owner: F19, S2. Leave R13/R14 files to the "beacondesk" chat.
+R17 did F19. Without the owner only small items are left (M1, F15, F16, F11, F12, S2); the goals wait on the owner. Leave R13/R14 files to the "beacondesk" chat.
 
 ## Before R13
 
