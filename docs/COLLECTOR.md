@@ -20,7 +20,7 @@ It listens on 127.0.0.1 only and has no option to change that. A LAN listener is
 ## Checks
 
 - Tag compared in constant time before decrypting.
-- Exact JSON keys (no duplicates), types and bounds. `tier` must be 3.
+- Exact JSON keys (no duplicates), types and bounds. `tier` must be 3. The three calibration keys below come together or not at all.
 - `t_ms` no older than 60 s, no more than 10 s ahead of the PC clock, and at least 10 s after the collector started, so a packet accepted before a restart cannot be sent again. **Readings from roughly the first 10 s after a start are dropped** and counted as `stale`. A device whose clock is further out is counted as `stale` or `future` and dropped.
 - Each nonce is remembered while its packet could still be accepted.
 - A WebSocket request with an `Origin` header is refused (403), so web pages cannot use the port.
@@ -32,6 +32,23 @@ It listens on 127.0.0.1 only and has no option to change that. A LAN listener is
 A program on this PC that keeps opening connections can still push out a new one before its first packet arrives.
 
 Packets that fail the tag are not rate limited, so junk from a program on this PC costs processor time.
+
+## Calibration
+
+A packet may add three keys, all or none, for a reading taken with the sender at a TV corner:
+
+| Key | Meaning |
+| --- | --- |
+| `corner` | 1 bottom-left, 2 bottom-right, 3 top-right, 4 top-left |
+| `w_ft`, `h_ft` | screen width and height in feet, 0.1 to 100 |
+
+These pass the same checks and are counted as `accepted`, but are kept apart from live readings: at most 4 nodes (the least recently heard is dropped), 128 addresses a corner and 64 readings each, in memory only.
+
+A corner heard again after more than 5 s of silence is a new scan and replaces the old one, so a sender must send a corner in one go. A different screen size clears that node's corners. Nothing else expires them: after moving the sender or the screen, scan all four again.
+
+`Collector.anchors(node_id)` returns `{(radio, addr): calibrate.Anchor}`, or `{}` until all four corners are held. It hands every reading to `calibrate.solve_anchors` as its RSSI tier (4; the wire calls the same thing 3), using `rssi` only. Nothing calls it yet.
+
+No TxPower is sent, so `calibrate.py`'s -59 dBm at 1 m and wide uncalibrated uncertainty apply, to Wi-Fi too. From signal strength alone it withholds the position in nearly all cases (see [CALIBRATE.md](CALIBRATE.md)).
 
 ## Readings
 

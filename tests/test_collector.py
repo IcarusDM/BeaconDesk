@@ -168,6 +168,84 @@ class Packets(unittest.TestCase):
         self.assertEqual([NOW + 15_000, NOW + 19_000], [r.t_ms for r in found])
 
 
+class Calibration(unittest.TestCase):
+    """Made-up corner captures from a target in front of a made-up screen."""
+    SIZE = {"w_ft": 4.722, "h_ft": 2.656}
+
+    def setUp(self):
+        self.clock = Clock()
+        self.collector = self.clock.make()
+        self.number = 0
+
+    def send(self, corner, **changes):
+        self.number += 1
+        values = {"corner": corner, "t_ms": self.clock.ms} | self.SIZE | changes
+        return self.collector.handle(packet(self.number, **values))
+
+    def scan(self, *corners, **changes):
+        for corner in corners:
+            self.clock.s += 10
+            for _ in range(3):
+                self.assertTrue(self.send(corner, **changes))
+
+    def held(self, corner):
+        return [r for r in self.collector.calibration("bd-0a1b2c3d") if r.corner == corner]
+
+    def test_keys_come_together_and_are_bounded(self):
+        for changes in ({"corner": 0}, {"corner": 5}, {"corner": 1.0}, {"corner": True}, {"w_ft": 0},
+                        {"w_ft": 101}, {"h_ft": -1}, {"h_ft": "2"}, {"w_ft": None}):
+            self.assertFalse(self.send(changes.pop("corner", 1), **changes), changes)
+        for missing in ("corner", "w_ft", "h_ft"):
+            values = {"corner": 1} | self.SIZE
+            del values[missing]
+            self.assertIsNone(c.parse(reading(**values)), missing)
+        self.assertEqual(9, self.collector.counts["bad_reading"])
+
+    def test_kept_apart_from_live_readings(self):
+        self.scan(1)
+        self.assertEqual({}, self.collector.recent())
+        self.assertEqual(3, len(self.held(1)))
+        self.assertTrue(self.collector.handle(packet(500)))
+        self.assertEqual(3, len(self.held(1)))
+        self.assertEqual(4, self.collector.counts["accepted"])
+
+    def test_rescan_replaces_and_a_new_size_clears(self):
+        self.scan(1, 2)
+        self.scan(1, rssi=-50)
+        self.assertEqual([-50] * 3, [r.rssi for r in self.held(1)])
+        self.assertEqual(3, len(self.held(2)))
+        self.scan(3, w_ft=5.0)
+        self.assertEqual(([], [], 3), (self.held(1), self.held(2), len(self.held(3))))
+
+    def test_anchors_need_four_corners_and_use_the_rssi_tier(self):
+        self.scan(1, 2, 3)
+        self.assertEqual({}, self.collector.anchors("bd-0a1b2c3d"))
+        self.scan(4)
+        with mock.patch.object(c.calibrate, "solve_anchors", wraps=c.calibrate.solve_anchors) as solve:
+            found = self.collector.anchors("bd-0a1b2c3d")
+        readings, width, height = solve.call_args.args
+        self.assertEqual((4.722, 2.656), (width, height))
+        self.assertEqual({c.calibrate.RSSI}, {r.tier for r in readings})
+        self.assertEqual({0, 1, 2, 3}, {r.corner for r in readings})
+        self.assertEqual([("ble", "02:00:00:00:00:01")], list(found))
+        self.assertEqual(c.calibrate.RSSI, found["ble", "02:00:00:00:00:01"].tier)
+        self.assertEqual({}, self.collector.anchors("bd-ffffffff"))
+
+    def test_calibration_memory_is_bounded(self):
+        for n in range(c.MAX_CAL_ADDRS + 5):
+            self.send(1, addr=f"02:00:00:00:{n // 256:02x}:{n % 256:02x}")
+        for _ in range(c.PER_PAIR + 5):
+            self.send(1, addr="02:00:00:00:00:00")
+        held = self.held(1)
+        self.assertEqual(c.MAX_CAL_ADDRS, len({r.addr for r in held}))
+        self.assertEqual(c.PER_PAIR, sum(r.addr == "02:00:00:00:00:00" for r in held))
+        for n in range(c.MAX_CAL_NODES + 1):
+            self.send(1, node_id=f"bd-0000000{n}")
+        self.assertEqual([], self.collector.calibration("bd-0a1b2c3d"))
+        self.assertEqual([], self.collector.calibration("bd-00000000"))
+        self.assertEqual(1, len(self.collector.calibration("bd-00000001")))
+
+
 class Sockets(unittest.TestCase):
     def setUp(self):
         self.clock = Clock()
