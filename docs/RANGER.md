@@ -16,10 +16,12 @@ The build is unsigned; signing and installing need the owner's yes. `assembleDeb
 
 ## Unverified
 
-- `PlatformRanging.kt`: all `android.ranging` names (`RangingManager`, `registerCapabilitiesCallback`, `technologyAvailability`, `RangingCapabilities.ENABLED`, the `UWB`, `BLE_CS`, `WIFI_NAN_RTT` constants) are from memory. Delete the file and its one caller if they do not compile.
+Compiling shows the names exist, not that they behave as intended.
+
+- `PlatformRanging.kt`: the `android.ranging` capability query has never run.
 - `android.permission.ACCESS_LOCAL_NETWORK` for targetSdk 37.
-- `SystemClock.currentNetworkTimeClock()`, the Wi-Fi RTT and scan calls, and every Compose call: known APIs, not checked against an SDK.
-- Gradle plugin and library versions in the build files, and `compileSdk = 37`. There is no Gradle wrapper.
+- The network time clock, the Wi-Fi RTT and scan calls, and the screens. `WifiManager.startScan()` is deprecated.
+- There is no Gradle wrapper.
 - All device behaviour: sensor rates, scan rates, RTT, the dwell.
 
 ## Ranging

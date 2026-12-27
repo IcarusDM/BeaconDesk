@@ -1,4 +1,4 @@
-"""Ranger app source checks. The Kotlin is never compiled or run here.
+"""Ranger app source checks. Nothing is compiled or run here; see docs/RANGER.md to build.
 
 The packet case fills the app's own JSON template with made-up values, seals it with a
 Python reference of the wire format and hands it to collector.py. It cannot show that

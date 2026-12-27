@@ -1,4 +1,4 @@
-// Never synced or built. Plugin and library versions are unverified: see docs/RANGER.md.
+// Built with Gradle 9.9.4: see docs/RANGER.md.
 pluginManagement {
     repositories {
         google()
