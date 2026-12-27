@@ -10,7 +10,8 @@
 ## Standing owner decisions (2026-12-26)
 
 - Plan usage: normal work up to 95% of any window, nothing above it. Never buy extra usage.
-- Core merges to `main` and pushes after the check and a full diff read, with review for sensitive work.
+- The Director alone merges to `main`, through `alpha-latest`, after the check and a full diff read, with review for sensitive work (2026-12-27).
+- Weekly board meeting; daily brief optional. Outside chats are User-Dev; local git blocks to be built (2026-12-27).
 - Phone builds and installs, server stop and restart, and real data stay ask-first. The Director starts the server if it is down.
 - Weekly release, Sunday 18:00.
 - `radar-mapping` stays unmerged, for reference.

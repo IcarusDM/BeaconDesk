@@ -6,7 +6,7 @@ A background agent of the [Director](DIRECTOR.md), for one round with a fresh co
 
 `atlas.py`, `positioning.py`, `patterns.py`, `atlas.js`, `atlas.css`, `dashboard.js`, `dashboard.css`, `index.html`, `tests/test_atlas.py`, `tests/test_patterns.py`, `tests/test_positioning.py`, `tests/smoke.py`, `tests/ui/`, and `docs/MAP.md`.
 
-The Core lead owns everything else: storage, API, phone app, `check.py` and the record. Send contract needs (field names, units, compatibility) up to the Director before screen work starts.
+The Core lead owns storage, API, phone app and `check.py`; the Director keeps the record. Send contract needs (field names, units, compatibility) up to the Director before screen work starts.
 
 ## May without asking
 

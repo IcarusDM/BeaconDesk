@@ -2,13 +2,22 @@
 
 BeaconDesk records what radios this PC and the owner's Pixel hear (Bluetooth, Wi-Fi, LAN, GPS), keeps the history in local SQLite and shows it on a loopback dashboard with a map. Work only in this repository, its worktrees under `../bd-work/` and scratch folders under `../bd-scratch/`. Leave other checkouts and global settings alone. Treat every real reading, location, device label and map tile as private.
 
+## Who may change BeaconDesk
+
+Only the **Director**, started by the owner (or by the owner's front-door chat) in the main checkout `C:\Users\devin\Projects\BeaconDesk` on the owner's PC, merges or pushes to `main`. Its leads and builders work in `../bd-work/` and never touch `main`.
+
+Everything else (another app such as ChatGPT or Codex, a cloud session, another clone or folder) is **User-Dev**: work on a `user-dev/<name>` branch, label the pull request `User-Dev`, and never merge or push to `main`. User-Dev work is never merged automatically; the Director reviews or rebuilds what the owner wants kept. The owner may merge by hand.
+
+Git does not block this yet (see ROADMAP): follow it anyway.
+
 ## Who reads what
 
-`Owner -> Director -> Core lead and Map & dashboard lead -> builders, reviewers, triage`. Orders go down one level and reports come up one level. Only the Director talks to the owner.
+`Owner -> Board Chair -> Director -> Core lead and Map & dashboard lead -> builders, reviewers, triage`. Orders go down one level and reports come up one level. Only the Director and the Board Chair talk to the owner. Company-wide rules are in `KeysAndMovingPs/HQ`; the rules in this file apply even when HQ is not available, and HQ never loosens them.
 
 | You are | Read |
 | --- | --- |
-| The chat the owner opened | [DIRECTOR.md](DIRECTOR.md) |
+| A chat the owner opened and told to get to work, or to talk ideas | [CHAIR.md](CHAIR.md) |
+| Director | [DIRECTOR.md](DIRECTOR.md) |
 | Core lead | [ORCHESTRATOR.md](ORCHESTRATOR.md) |
 | Map & dashboard lead | [MAP_DASHBOARD_LEAD.md](MAP_DASHBOARD_LEAD.md) |
 | Builder, reviewer or triage | [AGENTS.md](AGENTS.md) |
@@ -42,7 +51,7 @@ Never run as a check, and never without the owner's yes: `Start.cmd`, `python mo
 
 - Tests run only through `check.py`. No agent reads, prints, copies or commits a key: `pixel.key`, `*.jks`, tokens or environment secrets.
 - `%LOCALAPPDATA%\BeaconDesk`, `%LOCALAPPDATA%\BeaconDesk-dev`, `logs/` and `backups/` are real data. Do not open them. Use made-up fixtures.
-- The main checkout `C:\Users\devin\Projects\BeaconDesk` is what the running server serves. Dashboard files are read on every request, so a merged screen change is live at the next page load. Merged Python applies at the next monitor start, which includes an automatic restart. Only the Core lead merges there; the Director commits only its plan files (see DIRECTOR.md). Never switch its branch. Running `git worktree add` from it is fine. The owner's merge and push approval covers that merged code goes live; it is not a separate deploy.
+- The main checkout `C:\Users\devin\Projects\BeaconDesk` is what the running server serves. Dashboard files are read on every request, so a merged screen change is live at the next page load. Merged Python applies at the next monitor start, which includes an automatic restart. Only the Director merges or commits there. Never switch its branch. Running `git worktree add` from it is fine. The owner's merge and push approval covers that merged code goes live; it is not a separate deploy.
 - Never discard, stash, reset or overwrite the owner's uncommitted changes. No force push, no blanket `git add`.
 - Each builder gets one small task, its own branch, worktree and scratch folder. No two work on the same file.
 - Nothing merges until someone has read the whole diff and the check passes. A bug fix gets a test that failed first.

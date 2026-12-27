@@ -8,7 +8,7 @@ Merging is not releasing, but the running server serves the main checkout, so me
 
 Saturday 18:00: freeze, fixes and docs only; unfinished work moves to the next week. Sunday 18:00: release. A week with a failing check or a major fault is held, and the Director says why.
 
-## Steps (Core lead)
+## Steps (Director)
 
 1. `main` is clean, pushed, and `python -I -S -B check.py` passes on it.
 2. Every merged change has its review where one is required.

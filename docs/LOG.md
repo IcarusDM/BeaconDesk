@@ -1,5 +1,9 @@
 # Work log
 
+## One gatekeeper and company roles, 2026-12-27
+
+Rule change: the Director alone merges, pushes and releases, through `alpha-latest`; leads hand over `ready/*` branches; chats from anywhere else are User-Dev; added the front door and Board Chair (CHAIR.md). Why: the owner asked for one live BeaconDesk that outside chats cannot change, and moved it to the KeysAndMovingPs organization. Expected: one gatekeeper. Documents only; no git block is built and none of the new flow has been run.
+
 ## Usage limit raised, 2026-12-26
 
 Rule change: normal work up to 95% of any plan window and nothing above, replacing fixes only above 70% and nothing above 90%. Why: the owner said "I'm allowing you to use up to 95 usage update the rules and run". Expected: rounds are not held back with most of a window unused. Extra usage is still never bought.
