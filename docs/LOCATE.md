@@ -32,12 +32,14 @@ It answers `ambiguous`, with no position, when:
 - the anchors are in one plane and there is no side constraint (`z_min=None`);
 - two well separated positions fit, for example either side of a shelf-mounted plane of anchors;
 - the ranges disagree and no explanation is clearly right;
-- any axis would be less certain than 25 ft;
+- any axis would be less certain than 25 ft, or than half the mean distance to the anchors if that is less;
 - the ranges only fit behind the wall.
 
 Four TV corners all lie at z = 0, so every point has a mirror behind the wall. `z >= 0` drops it (listed in `Fix.dropped`). Near that plane, distance from the wall is poorly measured, and its uncertainty is widened accordingly.
 
 **Tracker, `Tracker().update(range)`.** A Kalman filter with constant velocity in 3D. It starts from a `solve()` of recent ranges, one per anchor: those from the last 0.4 s, or as far back as 3 s when scans are slow, with the stated uncertainty widened for how far the target may have moved meanwhile. If four anchors are not heard within 3 s, or the answer would be too vague, it says so in `reason`. It then updates on each range as it arrives, one anchor at a time, with no matrix inverse. Doubt about speed is capped at 20 ft/s per axis.
+
+The stated std is never smaller than one reading from each recently heard anchor would give. If the anchors themselves are too weak for that (the half-distance limit above), the status is `uncertain` and there is no position. A running track that grows doubtful for other reasons, such as slow scans, keeps reporting with its large std until 25 ft, so check `std` before using a position.
 
 A reading more than 4 sigma from the prediction is refused. From the second refusal among the last 18 readings the stated uncertainty grows; at the sixth the track is dropped. A track is also dropped after a silence over 1.5 s or when an axis is less certain than 25 ft. Each drop is counted as a loss and the tracker starts again.
 
@@ -58,7 +60,7 @@ All data is made up. The target runs a loop of 10 ft radius at a steady ground s
 | `in2sig%` | Share of positions where every axis is within twice its own stated std. About 87% or more is expected of an honest filter; lower means overconfident |
 | `update_us`, `worst_us` | Median and slowest time for one reading on this PC; the slowest includes a fresh solve with outlier search |
 
-**A fast target stays tracked only with low noise.** With `rssi` noise at 30 ft/s the median error is about 9 ft on a loop of 10 ft radius, about as useless as always answering the loop's centre, and most stated uncertainties are too small. A position existing is not the same as the target being followed.
+**A fast target stays tracked only with low noise.** With `rssi` noise at 30 ft/s the median error is about 9 ft on a loop of 10 ft radius, about as useless as always answering the loop's centre. A position existing is not the same as the target being followed.
 
 To tune, change `--accel`: higher follows fast turns with less lag but is noisier when still; lower smooths more but falls behind and overstates its certainty.
 
@@ -66,7 +68,7 @@ To tune, change `--accel`: higher follows fast turns with less lag but is noisie
 
 - Synthetic only. No radio, phone or TV hardware has been tested.
 - Real signal-strength error is correlated over time, depends on antenna direction and bodies in the way, and can be much worse than the `rssi` model. Real scan rates are lower and uneven.
-- With only the four TV corners and signal-strength noise, the baseline is too small for useful position: expect errors of many feet, lost tracks and stated uncertainties that are too small. Spread anchors around the room, in more than one plane.
+- With only the four TV corners and signal-strength noise, the baseline is too small for useful position: positions are mostly withheld, and one that is given can be many feet out. Spread anchors around the room, in more than one plane.
 - Anchor positions are assumed exact, and all reading times on one clock.
 - The filter assumes near-constant velocity. Jumps and dead stops are tested with low noise, not in the simulation table.
 - Slow scans give positions on and off, with large uncertainty.

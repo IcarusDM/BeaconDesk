@@ -217,7 +217,7 @@ class ReviewSolveTest(unittest.TestCase):
     def test_doubtful_outlier_choice_is_not_claimed_as_certain(self):
         for count, bad in ((5, 1), (6, 2)):
             answered, share = self.overconfident(self.outlier_trials(ROOM[:count], bad))
-            self.assertGreater(answered, 50, (count, bad))
+            self.assertGreater(answered, 40, (count, bad))
             self.assertLess(share, 0.05, (count, bad))
 
     def test_one_outlier_does_not_block_its_own_rejection(self):
@@ -235,8 +235,11 @@ class ReviewSolveTest(unittest.TestCase):
         for _ in range(150):
             ranges = [Range(a, math.dist(a, (1, 0.5, 8)) + rng.gauss(0, 0.05), 0.05) for a in TV]
             fix = solve(ranges)
+            if fix.status != "ok":   # four ranges that misfit are withheld
+                continue
             errors.append((fix.position[2] - 8) ** 2)
             stated.append(fix.std[2] ** 2)
+        self.assertGreater(len(errors), 135)
         # Never overconfident; one spare range makes it a little wide.
         self.assertTrue(0.9 < math.sqrt(sum(stated) / sum(errors)) < 1.4)
 
@@ -326,6 +329,32 @@ class ReviewHonestyTest(unittest.TestCase):
             if row["median_ft"] is not None and row["median_ft"] > 3:
                 self.assertIsNone(row["lag_ms"], row)
         self.assertIn("within3ft%", locate.table(rows))
+
+
+class SecondReviewTest(unittest.TestCase):
+    def test_four_disagreeing_ranges_are_not_a_position(self):
+        ranges = [Range(a, d, 0.3) for a, d in zip(ROOM[:4], (39.45, 18.99, 25.93, 28.51))]
+        fix = solve(ranges)
+        self.assertEqual(fix.status, "ambiguous", fix.position)
+        self.assertIsNone(fix.position)
+
+    def test_bad_first_reading_does_not_start_a_wrong_track(self):
+        tracker, point = Tracker(), (2, 1, 9)
+        for k in range(40):
+            a = ROOM[k % 6]
+            e = tracker.update(Range(a, math.dist(point, a) + (12 if k == 1 else 0), 0.3, k / 40))
+            if e.position:
+                self.assertLess(math.dist(e.position, point), 3.0, k)
+        self.assertIsNotNone(e.position)
+
+    def test_outlier_path_keeps_the_uncertainty_limit(self):
+        for anchors, dists in ((TV + ((0, 3, 3),), (3.41, 4.71, 7.37, 4.08, 4.17)),
+                               (ROOM[:5], (19.76, 21.71, 30.14, 22.26, 3.48))):
+            fix = solve([Range(a, d, 0.3) for a, d in zip(anchors, dists)])
+            if fix.status == "ok":
+                limit = locate._limit(sum(math.dist(fix.position, a) for a in anchors)
+                                      / len(anchors))
+                self.assertLessEqual(max(fix.std), limit, anchors)
 
 
 class StatedUncertaintyTest(unittest.TestCase):

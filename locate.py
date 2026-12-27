@@ -309,7 +309,7 @@ def solve(ranges, z_min=0.0):
     spare = len(data) - 3
     # Each residual may look fine while their sum does not: a bad range on an
     # anchor with much leverage drags the fit toward itself.
-    if spare <= 1 or (_consistent(fix, data) and fix.chi2 <= spare + 2.5 * math.sqrt(2 * spare)):
+    if spare < 1 or (_consistent(fix, data) and fix.chi2 <= spare + 2.5 * math.sqrt(2 * spare)):
         return fix
     # Something is off. Try leaving out one range, then two, even if the first
     # fit found no position at all: one bad range can cause that too.
@@ -327,8 +327,9 @@ def solve(ranges, z_min=0.0):
         if found:
             if _consistent(fix, data):
                 also.append(fix.position)
-            return _covering(found, also)
-    if fix.status == "ok" and _worst(fix, data) > 2 * OUTLIER:
+            return _covering(found, also, data)
+    # With four ranges none can be left out, so a misfit is not a position.
+    if fix.status == "ok" and (len(data) == 4 or _worst(fix, data) > 2 * OUTLIER):
         return Fix("ambiguous", "the ranges disagree", dropped=fix.dropped)
     return fix
 
@@ -342,7 +343,7 @@ def _consistent(fix, data):
     return fix.status == "ok" and _worst(fix, data) <= OUTLIER
 
 
-def _covering(found, also):
+def _covering(found, also, data):
     """The best subset's answer, widened to cover every other position that also fits."""
     _, drop, best = min(found, key=lambda x: x[0])
     cov = [list(row) for row in best.cov]
@@ -350,7 +351,7 @@ def _covering(found, also):
         for i in range(3):
             cov[i][i] = max(cov[i][i], (other[i] - best.position[i]) ** 2)
     std = tuple(math.sqrt(cov[i][i]) for i in range(3))
-    if max(std) > MAX_STD:
+    if max(std) > _limit(sum(math.dist(best.position, r.anchor) for r in data) / len(data)):
         return Fix("ambiguous", "the ranges disagree", dropped=best.dropped)
     return Fix(**{**best.__dict__, "std": std, "cov": tuple(map(tuple, cov)),
                   "rejected": drop})
