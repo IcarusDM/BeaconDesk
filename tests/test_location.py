@@ -73,6 +73,16 @@ class SettleTests(unittest.TestCase):
         self.assertEqual(fix(40), server.settle(held, fix(40)))
 
 
+class ParseTests(unittest.TestCase):
+    def test_huge_number_is_not_a_fix(self):
+        huge = 10 ** 400
+        for field in ("lat", "lon", "accuracy"):
+            with self.subTest(field=field):
+                found = dict(lat=LAT, lon=LON, accuracy=30)
+                found[field] = huge
+                self.assertIsNone(server.parse_location(json.dumps(found)))
+
+
 class Done(Exception):
     pass
 
