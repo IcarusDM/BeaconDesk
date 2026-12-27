@@ -5,6 +5,7 @@ corner of the screen (0, 0, 0), x right, y up, z out into the room. Corners are
 ordered bottom-left, bottom-right, top-right, top-left. Pure: no files, network
 or threads. See docs/CALIBRATE.md.
 """
+import itertools
 import math
 import statistics
 from dataclasses import dataclass
@@ -29,6 +30,8 @@ SIGMA_DB, SIGMA_DB_UNCALIBRATED = 6.0, 10.0
 RSSI_FLOOR = 1.0        # feet
 MOVING_DB = 8.0         # RSSI standard deviation across repeats at one corner
 MOVING_FEET = 1.5       # or 3 stated std, if larger, for measured distances
+REGION_CHI2 = 9.0       # positions this much worse than the best fit still count as possible
+REGION_CELLS = 2000     # stop refining the region beyond this; coarser is only wider
 
 
 def screen_size(diagonal_in=None, aspect="16:9", width_ft=None, height_ft=None):
@@ -58,17 +61,18 @@ def corner_positions(width_ft, height_ft):
 class StillGate:
     """One corner capture. state: "settling", "capturing", "passed", "failed" or "aborted".
 
-    The last three are final; use a new gate to try again. The displacement
-    estimate integrates acceleration bursts above the still threshold and assumes
-    rest in between. It catches jolts and shoves, not slow drift.
+    The last three are final; use a new gate to try again. The samples have no
+    direction, so quiet after a burst may be rest or a steady glide. Every burst
+    during a capture is therefore counted as speed that may last the whole dwell.
+    Acceleration below the still threshold is not seen: this cannot prove the
+    phone stayed within 0.05 m.
     """
 
     def __init__(self, min_packets=MIN_PACKETS):
         self.min_packets = min_packets
         self.state, self.reason = "settling", ""
         self.packets = 0
-        self.displacement = 0.0   # metres, estimated since capture began
-        self._speed = 0.0
+        self.glide = 0.0          # metres the bursts so far could carry the phone in a dwell
         self._t = self._since = self._start = None
 
     def packet(self, count=1):
@@ -95,11 +99,11 @@ class StillGate:
             elif t - self._since >= STILL_SECONDS - 1e-9:
                 self.state, self._start = "capturing", t
             return self.state
-        self._speed = self._speed + accel * dt if accel >= STILL_ACCEL else 0.0
-        self.displacement += self._speed * dt
+        if accel >= STILL_ACCEL:
+            self.glide += accel * dt * DWELL_SECONDS
         if dt > MAX_SAMPLE_GAP:
             return self._end("aborted", "motion samples stopped")
-        if accel > ABORT_ACCEL or rate > ABORT_RATE or self.displacement > ABORT_METRES:
+        if accel > ABORT_ACCEL or rate > ABORT_RATE or self.glide > ABORT_METRES:
             return self._end("aborted", "the phone moved")
         if t - self._start >= DWELL_SECONDS - 1e-9:
             if self.packets < self.min_packets:
@@ -131,7 +135,7 @@ class Anchor:
     reason: str = ""
     position: tuple = None
     std: tuple = None         # 1-sigma per axis, feet
-    tier: int = None          # best tier that contributed
+    tier: int = None          # the tier that was solved
     note: str = ""
 
 
@@ -188,11 +192,55 @@ def _range(anchor, group, tx_power, n):
     return found if locate.valid_range(found) else None
 
 
+def _region_std(data, best, chi2):
+    """A third of how far, per axis, any position that still fits lies from best.
+
+    locate's std is a straight-line estimate at one point; with four nearly
+    coplanar corners the set of positions that fit curves far beyond it. Boxes
+    are split while they could hold such a position, so none is missed.
+    """
+    limit = chi2 + REGION_CHI2
+    terms = [(r.anchor, r.dist, max(r.std, locate.MIN_STD)) for r in data]
+    low, high = [-math.inf, -math.inf, 0.0], [math.inf] * 3
+    for anchor, dist, std in terms:
+        reach = dist + std * math.sqrt(limit)
+        low = [max(v, a - reach) for v, a in zip(low, anchor)]
+        high = [min(v, a + reach) for v, a in zip(high, anchor)]
+    half = [max(h - v, 0.0) / 2 for v, h in zip(low, high)]
+    cells = [tuple(v + h for v, h in zip(low, half))]
+    fine = max(0.1, 0.5 * min(std for _, _, std in terms))
+    while math.hypot(*half) > fine and len(cells) <= REGION_CELLS:
+        half = [h / 2 for h in half]
+        radius = math.hypot(*half)
+        kept = []
+        for cell in cells:
+            for child in itertools.product(*((c - h, c + h) for c, h in zip(cell, half))):
+                if sum((max(abs(math.dist(child, a) - d) - radius, 0.0) / s) ** 2
+                       for a, d, s in terms) <= limit:
+                    kept.append(child)
+        cells = kept
+    return tuple(max((abs(c[i] - best[i]) + half[i] for c in cells), default=0.0) / 3
+                 for i in range(3))
+
+
+def _solve(data):
+    """locate.solve, with the std widened to what four corners really support."""
+    fix = locate.solve(data, z_min=0.0)
+    if fix.status != "ok":
+        return fix.status, fix.reason, None, None
+    std = tuple(map(max, fix.std, _region_std(data, fix.position, fix.chi2)))
+    mean = sum(math.dist(fix.position, r.anchor) for r in data) / len(data)
+    if max(std) > min(locate.MAX_STD, mean / 2):     # locate's own limit
+        return "ambiguous", locate.VAGUE, None, None
+    return "ok", "", fix.position, std
+
+
 def solve_anchors(readings, width_ft, height_ft, tx_power=None, n=PATH_LOSS_N):
     """{address: Anchor} from readings at the four corners.
 
     tx_power maps an address to its calibrated TxPower; others use the default
-    with a wider std. Readings without a usable value are ignored.
+    with a wider std. Readings without a usable value are ignored. Only the best
+    tier heard from an address is used: a lower one never fills in or outvotes it.
     """
     if not (math.isfinite(n) and n > 0):
         raise ValueError("path loss exponent must be positive")
@@ -200,28 +248,28 @@ def solve_anchors(readings, width_ft, height_ft, tx_power=None, n=PATH_LOSS_N):
     tx_power = tx_power or {}
     heard = {}
     for r in readings:
-        if r.corner not in (0, 1, 2, 3) or r.tier not in (UWB, SOUNDING, RTT, RSSI):
+        if not (type(r.corner) is int and type(r.tier) is int
+                and r.corner in (0, 1, 2, 3) and r.tier in (UWB, SOUNDING, RTT, RSSI)):
             raise ValueError("corner must be 0 to 3 and tier 1 to 4")
         groups = heard.setdefault(r.address, {})
         if _value(r) is not None:
             groups.setdefault((r.corner, r.tier), []).append(r)
     result = {}
     for address, groups in heard.items():
+        tier = min((t for _, t in groups), default=RSSI)
+        groups = {corner: g for (corner, t), g in groups.items() if t == tier}
         if any(_moving(g) for g in groups.values()):
             result[address] = Anchor(address, "moving", "readings vary too much between repeats")
             continue
         used = []
-        for (corner, tier), group in sorted(groups.items()):
+        for corner, group in sorted(groups.items()):
             found = _range(corners[corner], group, tx_power.get(address), n)
             if found:
-                used.append((tier, found))
-        if len({r.anchor for _, r in used}) < 4:
+                used.append(found)
+        if len(used) < 4:
             result[address] = Anchor(address, "ambiguous", "not heard usably at all four corners")
             continue
-        tier = min(t for t, _ in used)
         note = ("signal strength only: corners this close and nearly in one plane give a very "
                 "poor fix" if tier == RSSI else "")
-        fix = locate.solve([r for _, r in used], z_min=0.0)
-        result[address] = Anchor(address, fix.status, fix.reason, fix.position, fix.std,
-                                 tier, note)
+        result[address] = Anchor(address, *_solve(used), tier, note)
     return result

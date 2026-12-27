@@ -1,4 +1,5 @@
 import math
+import random
 import unittest
 
 import calibrate as c
@@ -77,9 +78,23 @@ class Gate(unittest.TestCase):
         gate, t = self.capturing()
         feed(gate, t + 0.05, 1.0, accel=0.4)   # under the peak limit, but it travels
         self.assertEqual(gate.state, "aborted")
-        self.assertGreater(gate.displacement, 0.05)
         gate, t = self.capturing()
         self.assertEqual(gate.sample(t + 1.0, 0.0, 0.0), "aborted")   # silence
+
+    def test_glide_after_a_burst_does_not_pass(self):
+        # 0.4 m/s^2 for 0.3 s, a 2 s glide that reads as rest, then braking: about 0.28 m.
+        gate, _ = self.capturing()
+        gate.packet(c.MIN_PACKETS)
+        for k, accel in enumerate([0.0] + [0.4] * 6 + [0.0] * 40 + [0.4] * 6 + [0.0] * 80):
+            gate.sample(0.85 + k * 0.05, accel, 0.0)
+        self.assertEqual(gate.state, "aborted")
+
+    def test_small_burst_aborts(self):
+        # 0.3 m/s^2 for 0.1 s is 0.03 m/s: 0.18 m if the phone then glides.
+        gate, t = self.capturing()
+        gate.sample(t + 0.05, 0.3, 0.0)
+        gate.sample(t + 0.10, 0.3, 0.0)
+        self.assertEqual(gate.state, "aborted")
 
     def test_bad_samples(self):
         gate = c.StillGate()
@@ -133,7 +148,8 @@ class Anchors(unittest.TestCase):
         for rssi in (None, math.nan, -1e9):
             anchor = self.one([c.Reading("aa", i, c.RSSI, rssi=rssi) for i in range(4)])
             self.assertIsNone(anchor.position)
-        for bad in (c.Reading("aa", 4, 1), c.Reading("aa", 0, 9)):
+        for bad in (c.Reading("aa", 4, 1), c.Reading("aa", 0, 9),
+                    c.Reading("aa", 1.0, 1, dist_ft=3.0), c.Reading("aa", 0, 1.0, dist_ft=3.0)):
             with self.assertRaises(ValueError):
                 c.solve_anchors([bad], W, H)
 
@@ -143,6 +159,64 @@ class Anchors(unittest.TestCase):
         self.assertAlmostEqual(c.rssi_distance(-65, tx), 10)
         with self.assertRaises(ValueError):
             c.tx_power_from_truth(-65, 0)
+
+
+class Honesty(unittest.TestCase):
+    CS_TRUTH = (1.8, 3.8, 4.6)
+
+    def assert_honest(self, anchor, truth):
+        if anchor.status == "ok":
+            for p, s, t in zip(anchor.position, anchor.std, truth):
+                self.assertLessEqual(abs(p - t), 3 * s, anchor)
+        else:
+            self.assertIsNone(anchor.position)
+
+    def test_reported_sounding_case(self):
+        readings = [c.Reading("aa", i, c.SOUNDING, dist_ft=d)
+                    for i, d in enumerate((5.7, 3.8, 7.2, 6.1))]
+        self.assert_honest(c.solve_anchors(readings, W, H)["aa"], self.CS_TRUTH)
+
+    def test_ok_answers_are_rarely_beyond_three_std(self):
+        for tier in (c.UWB, c.SOUNDING, c.RTT, c.RSSI):
+            with self.subTest(tier=tier):
+                ok, beyond = monte_carlo(tier, 150)
+                self.assertLessEqual(beyond, 0.05 * ok, f"{beyond} of {ok}")
+                if tier == c.UWB:
+                    self.assertGreater(ok, 30)   # not honest merely by saying nothing
+
+    def test_lower_tier_cannot_rescue_or_replace_the_best(self):
+        uwb = [c.Reading("aa", i, c.UWB, dist_ft=d)
+               for i, d in enumerate((2.96, 5.13, 8.54, 3.63))]   # TR reads 3 ft long
+        alone = c.solve_anchors(uwb, W, H)["aa"]
+        self.assertEqual(alone.status, "ambiguous")
+        extra = c.Reading("aa", 1, c.RSSI, rssi=-62.9)
+        self.assertEqual(c.solve_anchors(uwb + [extra], W, H)["aa"], alone)
+        # A corner the best tier missed is not filled from a lower one.
+        partial = [r for r in measured() if r.corner != 2] + signal(address="aa")
+        self.assertIsNone(c.solve_anchors(partial, W, H)["aa"].position)
+
+
+def monte_carlo(tier, count, seed=13):
+    """(ok answers, ok answers beyond 3 std on any axis) for made-up noisy targets."""
+    rng = random.Random(seed * 10 + tier)
+    ok = beyond = 0
+    for _ in range(count):
+        truth = (rng.uniform(-4, W + 4), rng.uniform(-2, H + 3), rng.uniform(0.5, 10))
+        readings = []
+        for i, p in enumerate(CORNERS):
+            d = math.dist(truth, p)
+            if tier == c.RSSI:
+                rssi = -59 - 20 * math.log10(d / c.FT_PER_M) + rng.gauss(0, c.SIGMA_DB)
+                readings.append(c.Reading("aa", i, tier, rssi=rssi))
+            else:
+                dist = max(d + rng.gauss(0, c.TIER_STD[tier]), 0.0)
+                readings.append(c.Reading("aa", i, tier, dist_ft=dist))
+        anchor = c.solve_anchors(readings, W, H, tx_power={"aa": -59.0})["aa"]
+        if anchor.status == "ok":
+            ok += 1
+            beyond += any(abs(p - t) > 3 * s
+                          for p, s, t in zip(anchor.position, anchor.std, truth))
+    return ok, beyond
 
 
 if __name__ == "__main__":
