@@ -2,6 +2,12 @@
 
 The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository root.
 
+## R17, F19 (2026-12-27)
+
+- Cost card (before the round): about 2% of the 5-hour window and under 1% of the weekly window, 10 minutes, no owner time, confidence high. Usage at 09:48Z: 5-hour 18%, weekly 11%. Fits.
+- Scope: F19, one builder, files `server.py` and `tests/test_location.py`. No reviewer unless the diff touches something the gates name.
+- S2 was not picked: it lives in `serve.py`, so it would not apply until a keeper restart (owner), and Windows will not rename a log the monitor holds open, so it needs a riskier rewrite of how output is collected.
+
 ## R16, gate `ready/core-R14-targets` (2026-12-27)
 
 - Cost card (before the round): about 5% of the 5-hour window and 1% of the weekly window, 20 minutes, no owner time, confidence medium. Usage at 09:43Z: 5-hour 16%, weekly 11%. Fits.
