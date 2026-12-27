@@ -28,6 +28,8 @@ def main():
         subjects += sorted(root.glob("locate.py")) + sorted(root.glob("calibrate.py")) + sorted(root.glob("collector.py"))
         subjects += sorted(p for p in (root / "Beacon").rglob("*") if p.suffix in (".java", ".xml", ".ps1")
                            and "build" not in p.relative_to(root / "Beacon").parts)
+        subjects += sorted(p for p in (root / "Ranger").rglob("*") if p.suffix in (".kt", ".kts", ".xml", ".toml")
+                           and "build" not in p.relative_to(root / "Ranger").parts)
         for source in [*subjects, *sorted((root / "tests").rglob("test_*.py"))]:
             if source.is_symlink() or not source.resolve().is_relative_to(root):
                 raise SystemExit("Unsafe fixture path")
