@@ -111,7 +111,7 @@ class Radios(private val context: Context, private val heard: (Record) -> Unit) 
     }
 
     /** Epoch ms of something measured at measuredMs since boot, and which clock gave it. */
-    private fun epoch(measuredMs: Long): Pair<Long, String> {
+    fun epoch(measuredMs: Long): Pair<Long, String> {
         val age = SystemClock.elapsedRealtime() - measuredMs
         return try {
             SystemClock.currentNetworkTimeClock().millis() - age to "network"

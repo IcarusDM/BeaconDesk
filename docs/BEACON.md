@@ -70,6 +70,11 @@ One UDP datagram:
 - Keystream block `i` (from 0) is `HMAC-SHA256(enc, nonce || uint32_be(i))`, XORed with the plaintext.
 - `tag = HMAC-SHA256(mac, "BDB1" || nonce || ciphertext)`.
 
+Two other messages use this format on the collector's WebSocket. They are for [Ranger](RANGER.md); the Beacon app sends neither.
+
+- **Hello**, device to PC, sealed exactly as above: `{"hello":1,"node_id":"bd-xxxxxxxx","t_ms":...}`.
+- **Device list**, PC to device: magic `BDT1` instead of `BDB1`, and `enc` and `mac` from the labels `"beacon-down-enc"` and `"beacon-down-mac"`, so neither side accepts its own messages sent back. The plaintext is `{"re":"<the hello's nonce, 32 hex>","targets":[["wifi","AA:BB:CC:DD:EE:FF"],["ble","bd-xxxxxxxx"]]}`, at most 15 entries and 1024 bytes. The receiver checks `re` against hellos it sent on that connection.
+
 A collector must check the tag in constant time before decrypting. The format has no replay protection: the collector should remember recent nonces and reject old `t_ms`.
 
 The plaintext is one UTF-8 JSON object with exactly these keys:

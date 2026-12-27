@@ -2,6 +2,7 @@ package local.beacondesk.ranger
 
 import android.Manifest
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -36,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -58,6 +60,8 @@ private val CORNERS = listOf("bottom-left", "bottom-right", "top-right", "top-le
 /** Most packets sent for one corner, and per address; under the collector's burst of 1000. */
 private const val CORNER_PACKETS = 500
 private const val PER_ADDRESS = 10
+/** A listed device counts as heard for this long. */
+private const val HEARD_MS = 30_000L
 
 /** Calibration, sending and the screen. All state is touched on the main thread and kept in memory. */
 class MainActivity : ComponentActivity(), SensorEventListener {
@@ -78,6 +82,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var rateAt = 0.0
     private var sampleAt = 0.0
     private var link: Link? = null
+    // The devices the PC picked (see targetKey). Only these are recorded and sent.
+    private var targets by mutableStateOf(emptySet<String>()) // fixed while calibrating
+    private var offered = emptySet<String>() // the PC's latest
 
     private var version by mutableIntStateOf(0) // bumped to redraw
     private var message by mutableStateOf("")
@@ -183,7 +190,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             StillGate.State.PASSED -> passed()
             StillGate.State.ABORTED ->
                 retry("Movement detected — hold still to rescan corner ${corner + 1}")
-            StillGate.State.FAILED -> retry("Too few packets — hold still to rescan corner ${corner + 1}")
+            StillGate.State.FAILED -> retry(
+                "Too few packets (${current.packets} of ${StillGate.MIN_PACKETS} needed) from the PC's devices — " +
+                    "hold still to rescan corner ${corner + 1}"
+            )
             StillGate.State.SETTLING -> {}
         }
     }
@@ -196,9 +206,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         message = "Hold still at corner ${which + 1} (${CORNERS[which]})"
     }
 
+    /** Restarts the corner with no tap, once the phone is briefly still. */
     private fun retry(why: String) {
         records[corner].clear()
-        gate = StillGate()
+        gate = StillGate(stillSeconds = StillGate.RESCAN_STILL_SECONDS)
         message = why
         getSystemService(VibratorManager::class.java).defaultVibrator
             .vibrate(VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE))
@@ -242,7 +253,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         if (latest.size > 512) latest.remove(latest.keys.first())
         val current = gate
         if (current != null && current.state == StillGate.State.CAPTURING &&
-            record.measuredMs >= captureFrom && records[corner].size < 5000
+            record.measuredMs >= captureFrom && listed(record) && records[corner].size < 5000
         ) {
             records[corner].add(record)
             if (record.radio != "rtt") current.packet()
@@ -254,12 +265,28 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private fun send(record: Record) {
         val out = link ?: return
         if (!done.all { it }) return
+        if (!listed(record)) return
         val json = wire(record) ?: return
         val key = record.radio + record.addr
         if (record.measuredMs - (lastSent[key] ?: -1000L) < 200) return // 5 a second per address
         if (lastSent.size > 1024) lastSent.clear()
         lastSent[key] = record.measuredMs
         out.add(json)
+    }
+
+    private fun listed(record: Record) = targetKey(record.radio, record.addr) in targets
+
+    private fun heardTargets(): Int {
+        val now = SystemClock.elapsedRealtime()
+        return latest.values.filter { listed(it) && now - it.measuredMs < HEARD_MS }
+            .map { targetKey(it.radio, it.addr) }.distinct().size
+    }
+
+    /** A new list from the PC. One that arrives during a calibration waits for the next. */
+    private fun offer(list: Set<String>) {
+        if (list.isEmpty()) return
+        offered = list
+        if (gate == null && done.none { it }) targets = list
     }
 
     /** Passive readings only: the collector accepts wire tier 3 (an RSSI estimate) and no other. */
@@ -289,8 +316,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             return
         }
         lastSent.clear()
-        link = Link(key, address, number).also { it.start() }
-        message = "Ready: each corner is sent as it passes, then live readings"
+        lateinit var made: Link
+        made = Link(key, address, number, { helloJson(nodeId, radios.epoch(SystemClock.elapsedRealtime()).first) }) { list ->
+            main.post { if (link === made) offer(list) }
+        }
+        link = made
+        made.start()
+        message = "Each corner is sent as it passes, then live readings"
     }
 
     private fun disconnect() {
@@ -356,11 +388,31 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             }
             val next = done.indexOfFirst { !it }
             val shown = if (gate != null || next < 0) corner else next
+            // The TV is on the floor, so the bottom corners are scanned with the phone upside down.
+            val flipped = (next >= 0 || gate != null) && shown < 2 && screen != null && targets.isNotEmpty()
+            SideEffect {
+                val wanted = if (flipped) ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+                else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                if (requestedOrientation != wanted) requestedOrientation = wanted
+            }
+            if (targets.isNotEmpty()) Text("Hearing ${heardTargets()} of the PC's ${targets.size} devices")
             if (next >= 0 || gate != null) {
                 Diagram(shown, screen?.let { (it.first / it.second).toFloat() } ?: (16f / 9f))
-                Text("Phone upright, screen facing you, top edge at the ${CORNERS[shown]} corner, 1.5 in forward of the bezel.")
+                Text(
+                    if (shown < 2) "Phone upside down, its top edge resting on the floor at the ${CORNERS[shown]} corner, " +
+                        "screen facing you, 1.5 in forward of the bezel."
+                    else "Phone upright, screen facing you, top edge at the ${CORNERS[shown]} corner, 1.5 in forward of the bezel."
+                )
                 gate?.let { Text("${it.state.name.lowercase()}: ${it.packets} packets") }
-                Button({ startCorner(shown) }, enabled = gate == null && screen != null) { Text("Scan corner ${shown + 1}") }
+                if (targets.isEmpty()) {
+                    Text(
+                        if (link == null) "A corner cannot start yet: connect to the collector for the PC's list of devices."
+                        else "A corner cannot start yet: waiting for the PC's list of devices."
+                    )
+                }
+                Button({ startCorner(shown) }, enabled = gate == null && screen != null && targets.isNotEmpty()) {
+                    Text("Scan corner ${shown + 1}")
+                }
             }
             if (done.any { it }) {
                 Button({
@@ -368,6 +420,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     done.fill(false)
                     records.forEach { it.clear() }
                     truth.clear()
+                    targets = offered
                     corner = 0
                     message = ""
                 }) { Text("Start calibration again") }
@@ -387,7 +440,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             }
 
             Text("Heard now")
-            for (r in latest.values.sortedByDescending { it.measuredMs }.take(20)) {
+            val wanted = latest.values.filter { targets.isEmpty() || listed(it) }
+            for (r in wanted.sortedByDescending { it.measuredMs }.take(20)) {
                 val distance = r.distFt?.let { String.format(Locale.US, " %.1f ft (std %.1f)", it, r.stdFt ?: 0.0) } ?: ""
                 Text("${r.method} ${r.radio} ${r.addr} ${r.rssi} dBm ${r.ch ?: ""}$distance")
             }
@@ -401,15 +455,17 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             val wide = minOf(size.width * 0.8f, size.height * 0.55f * ratio)
             val high = wide / ratio
             val left = (size.width - wide) / 2
-            val top = size.height * 0.05f
+            // Room above the bottom corners for the phone, however wide the screen is.
+            val top = maxOf(size.height * 0.05f, size.height * 0.34f - high)
             drawRect(Color.White, Offset(left, top), Size(wide, high), style = Stroke(4f))
             val at = Offset(
                 if (which == 1 || which == 2) left + wide else left,
                 if (which < 2) top + high else top,
             )
             val phone = Size(size.height * 0.16f, size.height * 0.33f)
-            drawRect(Color.Cyan, Offset(at.x - phone.width / 2, at.y), phone, style = Stroke(5f))
-            drawRect(Color.Cyan.copy(alpha = 0.3f), Offset(at.x - phone.width * 0.4f, at.y + phone.height * 0.08f),
+            val end = if (which < 2) at.y - phone.height else at.y // above a bottom corner, below a top one
+            drawRect(Color.Cyan, Offset(at.x - phone.width / 2, end), phone, style = Stroke(5f))
+            drawRect(Color.Cyan.copy(alpha = 0.3f), Offset(at.x - phone.width * 0.4f, end + phone.height * 0.08f),
                 Size(phone.width * 0.8f, phone.height * 0.84f))
             drawCircle(Color.Yellow, 14f, at)
         }
