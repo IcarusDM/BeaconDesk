@@ -2,6 +2,11 @@
 
 The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository root.
 
+## R16, gate `ready/core-R14-targets` (2026-12-27)
+
+- Cost card (before the round): about 5% of the 5-hour window and 1% of the weekly window, 20 minutes, no owner time, confidence medium. Usage at 09:43Z: 5-hour 16%, weekly 11%. Fits.
+- Scope: gate 2faa59c (Core's work from the setup chat): one reviewer, no builder. Merging is not building, installing or running it. Asked for by the Board Chair after checking R15.
+
 ## R15, first Director cycle under one gatekeeper (2026-12-27)
 
 - Cost card (before the round): about 3% of the 5-hour window and 1% of the weekly window, 20 minutes, no owner time, confidence medium. Usage at 09:37Z: 5-hour 14%, weekly 10%. Fits.
