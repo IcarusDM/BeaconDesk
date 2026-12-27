@@ -33,7 +33,7 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | G1 | integrated | Run tests for `collectors.py`, `airwaves.py`, `identity.py` and the rest of `gateway.py`. | Core | nothing |
 | G2 | integrated | Independent review of `aa698f6..3a0ddb4`. | Core | nothing |
 | D1 | integrated | Every path that upgrades an old database saves a copy first. | Core | nothing |
-| D2 | proposed | Prove export and restore on real data. | Director | owner |
+| D2 | integrated | Prove export and restore on real data (done on this PC 2026-12-27; a second PC is untested). | Director | nothing |
 | S1 | proposed | Drop the legacy `X-Receiver` raw-key header once no phone app at 1.6 or older is installed. | Core | owner confirms the phone |
 | S2 | proposed | Rotate `monitor.log` while running, not only at monitor start. Lives in `serve.py`, so it applies only after a keeper restart; Windows will not rename a log the monitor holds open. | Core | nothing |
 | M1 | proposed | Offline UI tests in `tests/ui/`; today the dashboard scripts are only syntax-checked. | Map | nothing |

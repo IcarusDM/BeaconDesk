@@ -7,7 +7,10 @@ The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository roo
 - Owner's words, in the Director's chat: "I approve these three, one at a time, and ask me when you need me at the TV or with the phone": (1) question 10: compile, sign and install the new Ranger, forward port 18872, create the collector's key file, run `collector.py`; (2) question 3: the map field test; (3) question 2: a real export and restore, "You may stop and restart the server for it. Keep the old data with --set-aside, delete nothing, and don't upload the copy." And: "This does not start new development cycles."
 - (1) done up to the owner's try at the TV. Built from b77411a (offline, detached worktree `../bd-work/ranger-build`), signed with the Ranger debug key, same certificate as the earlier APK, installed on the Pixel (2026-12-27 04:13 PC time), port 18872 forwarded. A collector started at 02:23 from older code was stopped and the current one started from this chat; its list holds 15 devices. The key file `D:\BeaconDeskBuild\collector.key` already existed and was reused, not read.
 - (1) tried by the owner the same day: "All four passed". The collector's counts: 71 readings and 12 hellos accepted, none rejected. First attempt sent nothing because the 18872 forward had dropped from the Pixel; adding it again fixed it (the keeper restores only 18770). The collector was stopped afterwards. No positions were looked at or claimed.
-- (2) setup given to the owner; waiting for the walk. (3) not started.
+- (2) setup given to the owner; the owner chose to "Skip to export", so the walk has not been done.
+- (3) done on 2026-12-27. Server stopped 04:28:52, started again 04:30:01 (about 70 s not recorded), with `serve.py run --restore-link` in this chat's terminal tab "BeaconDesk server"; it now runs the current Python. Verified copy: `D:\BeaconDesk-backups\beacondesk-data-20261227.zip` (101 MB, private, not uploaded). Restored with `--set-aside`; old files are in `%LOCALAPPDATA%\BeaconDesk-dev\replaced-20261227-042932`. Nothing deleted.
+- Proof: `history.db` and both snapshots have equal row counts per table before and after and pass `quick_check`; 957 images and `manuf` identical; `pixel.key` and `anchor.json` were not moved (neither is in the copy). Not proven: restore on a second PC.
+- Size reading (part of question 8): `history.db` 150,921,216 bytes on 2026-12-26 21:39, 192,139,264 on 2026-12-27 04:28, about 41 MB in 7 hours. `C:` had about 5 GB free. The 21:43 reading is still due.
 
 ## R17, F19 (2026-12-27)
 
@@ -65,7 +68,7 @@ The project is KeysAndMovingPs/BeaconDesk (private). Start at the repository roo
 ## Waiting on the owner
 
 1. Is `%LOCALAPPDATA%\BeaconDesk` (old data and the APK signing key) still needed? The rebuild does not read or export its history (R9 G3 finding 2). Blocks nothing. Recommendation: keep it.
-2. A real export and restore to prove the data copy. Blocks goal 2's last step. Recommendation: after the backup work lands.
+2. Answered: yes on 2026-12-27; done (see "Owner-approved actions"). Restore on a second PC is untested.
 3. Field test with known transmitters. Blocks goal 3.
 4. May the Director test on the phone whether Bluetooth scanning continues with the screen off (R7 finding 2)? Blocks F2. Recommendation: yes, together with the next phone build.
 5. Answered: the owner said yes on 2026-12-26, and the Director restarted the keeper and the monitor at 16:52. `serve.py status` showed both up, so the server Python merged through R12 is running. A PC position clicked on the map before the restart still counts as 4 m: set it again.
