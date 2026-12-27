@@ -6,6 +6,8 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.security.GeneralSecurityException;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -26,7 +28,7 @@ final class Sender implements Runnable {
     private final int port;
     private final Thread thread;
     private volatile boolean stopped;
-    private volatile Network wifi;
+    private final Set<Network> networks = new LinkedHashSet<Network>(); // guarded by this
     private DatagramSocket socket;
     private Network socketNetwork;
 
@@ -48,12 +50,19 @@ final class Sender implements Runnable {
         state = "Not sending";
     }
 
-    void network(Network value) {
-        wifi = value;
+    synchronized void network(Network value) {
+        networks.add(value);
     }
 
-    void lost(Network value) {
-        if (value.equals(wifi)) wifi = null;
+    synchronized void lost(Network value) {
+        networks.remove(value);
+    }
+
+    /** The newest Wi-Fi network still available, or null. */
+    private synchronized Network wifi() {
+        Network newest = null;
+        for (Network value : networks) newest = value;
+        return newest;
     }
 
     void add(String json) {
@@ -67,7 +76,7 @@ final class Sender implements Runnable {
             try {
                 String json = queue.poll(1, TimeUnit.SECONDS);
                 if (json == null) continue;
-                Network network = address.isLoopbackAddress() ? null : wifi;
+                Network network = address.isLoopbackAddress() ? null : wifi();
                 if (network == null && !address.isLoopbackAddress()) {
                     dropped++;
                     state = "No Wi-Fi network: not sending";

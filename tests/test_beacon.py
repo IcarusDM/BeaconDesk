@@ -133,15 +133,26 @@ class JavaSource(unittest.TestCase):
         self.assertRegex(packet, r"authenticate\.update\(magic\);\s*authenticate\.update\(nonce\);\s*"
                                  r"authenticate\.update\(body\);")
 
+    def test_payload_is_encrypted_with_a_fresh_nonce_and_separate_keys(self):
+        packet = code("Packet.java")
+        for line in ('encrypt = hmac(derive(key, "beacon-enc"));',
+                     'authenticate = hmac(derive(key, "beacon-mac"));',
+                     "random.nextBytes(nonce);",
+                     "body[offset] = (byte) (plain[offset] ^ stream[i]);"):
+            self.assertIn(line, packet)
+
     def test_same_json_keys_in_order(self):
         body = code("Packet.java").split("static String json(", 1)[1]
         self.assertEqual(KEYS, re.findall(r'\\"(\w+)\\":', body))
 
     def test_only_literal_private_addresses(self):
         setup = code("Setup.java")
-        for text in ("part[0] == 10", "part[0] == 127", "part[0] == 172 && part[1] >= 16 && part[1] <= 31",
-                     "part[0] == 192 && part[1] == 168", "part[0] == 169 && part[1] == 254",
-                     "if (!allowed) return null;", "DEFAULT_PORT = 18871"):
+        allowed = re.search(r"boolean allowed = (.*?);", setup, re.S).group(1)
+        self.assertEqual("part[0] == 10 || part[0] == 127 "
+                         "|| (part[0] == 172 && part[1] >= 16 && part[1] <= 31) "
+                         "|| (part[0] == 192 && part[1] == 168) "
+                         "|| (part[0] == 169 && part[1] == 254)", " ".join(allowed.split()))
+        for text in ("if (!allowed) return null;", "DEFAULT_PORT = 18871"):
             self.assertIn(text, setup)
         for path in BEACON.glob("*.java"):
             self.assertNotRegex(code(path.name), r"getByName|getAllByName|InetSocketAddress|java\.net\.URL", path.name)
@@ -192,6 +203,36 @@ class JavaSource(unittest.TestCase):
         # Stopping must not depend on the flags: a failed start or a missed toggle can leave one registered.
         self.assertNotIn("if (advertising && advertiser != null)", radios)
         self.assertNotIn("if (scanning && scanner != null)", radios)
+
+    def test_sends_only_over_an_available_wifi_network(self):
+        sender = code("Sender.java")
+        self.assertIn("if (network != null) network.bindSocket(socket);", sender)
+        self.assertIn("if (network == null && !address.isLoopbackAddress()) {", sender)
+        self.assertIn("addTransportType(NetworkCapabilities.TRANSPORT_WIFI)", code("BeaconService.java"))
+        # Losing one of two Wi-Fi networks must leave the other in use.
+        self.assertIn("networks.add(value);", sender)
+        self.assertIn("networks.remove(value);", sender)
+
+    def test_boot_starts_the_service(self):
+        self.assertIn("context.startForegroundService(new Intent(context, BeaconService.class));",
+                      code("BootReceiver.java"))
+
+    def test_advertising_is_restarted_periodically(self):
+        radios = code("Radios.java")
+        self.assertIn("ADVERTISE_REFRESH_MS = 10 * 60000", radios)
+        self.assertIn("if (advertising && now - advertiseStartedAt < ADVERTISE_REFRESH_MS) return;", radios)
+        self.assertIn("advertiseStartedAt = now;", radios)
+
+    def test_screen_keeps_clear_of_system_bars_and_keyboard(self):
+        activity = code("MainActivity.java")
+        self.assertIn("setOnApplyWindowInsetsListener", activity)
+        for kind in ("systemBars()", "displayCutout()", "ime()"):
+            self.assertIn("WindowInsets.Type." + kind, activity)
+        app = ET.parse(BEACON / "AndroidManifest.xml").getroot().find("application")
+        self.assertEqual("adjustResize", app.find("activity").get(ANDROID + "windowSoftInputMode"))
+
+    def test_warns_about_permission_removal_for_unused_apps(self):
+        self.assertIn("!getPackageManager().isAutoRevokeWhitelisted()", code("MainActivity.java"))
 
     def test_build_script_takes_every_source(self):
         script = (BEACON / "Build.ps1").read_text(encoding="utf-8")

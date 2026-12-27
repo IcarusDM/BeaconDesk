@@ -18,11 +18,13 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -108,7 +110,7 @@ public final class MainActivity extends Activity {
                 askPermissions();
             }
         });
-        button(page, "App settings (if a permission was refused)", new View.OnClickListener() {
+        button(page, "App settings (refused permissions, and permission removal)", new View.OnClickListener() {
             @Override public void onClick(View view) {
                 openSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:" + getPackageName())));
@@ -132,7 +134,22 @@ public final class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(page);
-        setContentView(scroll);
+        // The padding goes on a frame around the ScrollView, so the keyboard shrinks the
+        // scrolling area and the focused field stays reachable.
+        FrameLayout root = new FrameLayout(this);
+        root.addView(scroll);
+        // Android 15+ draws this app edge to edge. Older versions already keep it clear.
+        if (Build.VERSION.SDK_INT >= 35) {
+            root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+                    android.graphics.Insets taken = insets.getInsets(WindowInsets.Type.systemBars()
+                            | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                    view.setPadding(taken.left, taken.top, taken.right, taken.bottom);
+                    return WindowInsets.CONSUMED;
+                }
+            });
+        }
+        setContentView(root);
 
         if (state == null && !Setup.hasNeeded(this)) askPermissions();
     }
@@ -345,6 +362,10 @@ public final class MainActivity extends Activity {
             text.append("Location is OFF: scans return nothing.\n");
         }
         text.append(bluetoothWarning());
+        if (Build.VERSION.SDK_INT >= 30 && !getPackageManager().isAutoRevokeWhitelisted()) {
+            text.append("Android may remove permissions if this app is not opened for a while. In App "
+                    + "settings, turn off \"Pause app activity if unused\" or \"Remove permissions\".\n");
+        }
         if (openAtStart.isChecked() && !Settings.canDrawOverlays(this)) {
             text.append("Opening at startup is not allowed yet.\n");
         }

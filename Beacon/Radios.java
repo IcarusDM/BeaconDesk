@@ -44,6 +44,7 @@ final class Radios {
     private static final long WIFI_GAP_MS = 31000;          // Android allows 4 scans in 2 min
     private static final long BLE_REPEAT_MS = 200;          // at most 5 readings a second per address
     private static final long RETRY_MS = 30000;
+    private static final long ADVERTISE_REFRESH_MS = 10 * 60000;
     private static final long WIFI_MAX_AGE_MS = 15000;
     private static final int REMEMBERED = 1024;
 
@@ -66,6 +67,7 @@ final class Radios {
     private boolean running;
     private long scanRetryAt;
     private long advertiseRetryAt;
+    private long advertiseStartedAt;
 
     Radios(Context context, Sender sender, String nodeId) {
         this.context = context;
@@ -165,7 +167,11 @@ final class Radios {
     }
 
     private void keepAdvertising() {
-        if (advertising || SystemClock.elapsedRealtime() < advertiseRetryAt) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now < advertiseRetryAt) return;
+        // The stack can drop an advertisement without telling the app, so restart it now and then.
+        if (advertising && now - advertiseStartedAt < ADVERTISE_REFRESH_MS) return;
+        stopAdvertising();
         try {
             BluetoothAdapter adapter = adapter();
             if (adapter == null) {
@@ -204,6 +210,7 @@ final class Radios {
             stopAdvertising();
             advertiser.startAdvertising(settings, data, advertiseCallback);
             advertising = true;
+            advertiseStartedAt = now;
             advertiseState = "Starting";
         } catch (RuntimeException failure) {
             advertiseState = "Advertising failed: check permissions and Bluetooth";

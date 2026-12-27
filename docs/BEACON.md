@@ -11,7 +11,8 @@ A thin Android app (`Beacon/`, package `local.beacondesk.beacon`) that turns a d
 3. Press Start. When asked, choose "Allow all the time" for Location.
 4. Turn on Location and Bluetooth if the screen says they are off.
 5. Set the app to "not optimised" for battery.
-6. Optional: tick "Open this screen when the device starts" and allow "Display over other apps".
+6. Android 11+: press "App settings" and turn off "Pause app activity if unused" (called "Remove permissions if app isn't used" or "Manage app if unused" on some versions). Otherwise Android can take the permissions away from an app nobody opens. The screen warns while this is still on.
+7. Optional: tick "Open this screen when the device starts" and allow "Display over other apps".
 
 Start stays in force across restarts. Stop (on screen or in the notification) stops everything and it stays stopped. If the app is force-stopped, Android sends it no boot event until it is opened again. It resumes after the first unlock, not before.
 
@@ -40,7 +41,7 @@ The app could instead be made the home app to open at startup. It does not offer
 - The address must be a literal private (10/8, 172.16/12, 192.168/16), link-local or loopback IPv4. Names and public addresses are refused.
 - Packets leave only over Wi-Fi, never mobile data (loopback excepted). The check is on the address range, not on which network it is: on another Wi-Fi network, encrypted packets still go to that private address there. A VPN may change the route or block sending. Press Stop when away from home.
 - No SSIDs, device names or coordinates are sent. No distance or direction beyond the signal-strength estimate below.
-- The key is kept in the app's private storage, with backup off. Nothing is logged.
+- The key is kept in the app's private storage, with `allowBackup="false"`. On Android 12+ that does not stop device-to-device transfer on some makers' devices, so moving to a new device may copy the key and node id. Change the key, or clear the app's data on the copy, if that matters. Nothing is logged.
 
 ## Behaviour and limits
 
@@ -48,6 +49,8 @@ The app could instead be made the home app to open at startup. It does not offer
 - **Screen off:** Android stops unfiltered BLE scans. The app then scans with filters only, for BeaconDesk, Apple, Microsoft, Samsung and Google manufacturer data and Eddystone and Fast Pair services. Other devices are missed until the screen is on. "Keep the screen on" works only while the app's screen is showing.
 - Wi-Fi: a scan is requested every 31 seconds (Android allows four in two minutes). Developer options may have "Wi-Fi scan throttling", which this app does not need changed. Wi-Fi is far too slow for tracking fast movement.
 - The app listens for Wi-Fi scan results, Bluetooth on/off and screen on/off with a runtime receiver. It is exported so Bluetooth's own process can reach it; all four broadcasts are ones only the system can send.
+- The advertisement is stopped and started again every 10 minutes, in case the Bluetooth stack dropped it silently.
+- With more than one Wi-Fi network, packets use the newest one still available.
 - Readings wait in a 256-entry queue; the oldest is dropped. They are dropped, not stored, without Wi-Fi.
 - UDP is not confirmed. "Sent" means handed to the network, not received.
 - Holding wake and Wi-Fi locks drains a phone battery. Leave a phone on power for long runs.
