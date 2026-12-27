@@ -18,6 +18,7 @@ from dataclasses import dataclass
 MAX_COORD = 1000.0   # feet; anything larger is not a room
 MAX_RANGE = 500.0    # feet
 MIN_STD = 0.01       # feet; keeps a claimed-exact range from taking all the weight
+DISAGREE = "the ranges disagree"
 MAX_STD = 25.0       # feet; a position less certain than this is not a position
 SAME_ANCHOR = 0.05   # feet
 OUTLIER = 3.0        # standard deviations
@@ -330,7 +331,7 @@ def solve(ranges, z_min=0.0):
             return _covering(found, also, data)
     # With four ranges none can be left out, so a misfit is not a position.
     if fix.status == "ok" and (len(data) == 4 or _worst(fix, data) > 2 * OUTLIER):
-        return Fix("ambiguous", "the ranges disagree", dropped=fix.dropped)
+        return Fix("ambiguous", DISAGREE, dropped=fix.dropped)
     return fix
 
 
@@ -352,7 +353,7 @@ def _covering(found, also, data):
             cov[i][i] = max(cov[i][i], (other[i] - best.position[i]) ** 2)
     std = tuple(math.sqrt(cov[i][i]) for i in range(3))
     if max(std) > _limit(sum(math.dist(best.position, r.anchor) for r in data) / len(data)):
-        return Fix("ambiguous", "the ranges disagree", dropped=best.dropped)
+        return Fix("ambiguous", DISAGREE, dropped=best.dropped)
     return Fix(**{**best.__dict__, "std": std, "cov": tuple(map(tuple, cov)),
                   "rejected": drop})
 
@@ -448,7 +449,9 @@ class Tracker:
         cut = max(self.window, r.t - newest[3].t)
         use = [v for v in newest if r.t - v.t <= cut]
         fix = solve(use, self.z_min)
-        if fix.status != "ok":
+        # Widening must not talk four disagreeing ranges into a position: wait for
+        # a fifth anchor, which can show which one is wrong.
+        if fix.status != "ok" and (fix.reason != DISAGREE or len(newest) > 4):
             # Perhaps it moved while we listened: older ranges count for less.
             use = newest
             fix = solve([Range(v.anchor, v.dist, math.hypot(v.std, DRIFT * (r.t - v.t)), v.t)

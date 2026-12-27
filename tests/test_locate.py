@@ -339,13 +339,16 @@ class SecondReviewTest(unittest.TestCase):
         self.assertIsNone(fix.position)
 
     def test_bad_first_reading_does_not_start_a_wrong_track(self):
-        tracker, point = Tracker(), (2, 1, 9)
-        for k in range(40):
-            a = ROOM[k % 6]
-            e = tracker.update(Range(a, math.dist(point, a) + (12 if k == 1 else 0), 0.3, k / 40))
-            if e.position:
-                self.assertLess(math.dist(e.position, point), 3.0, k)
-        self.assertIsNotNone(e.position)
+        point = (2, 1, 9)
+        for rate in (40, 20, 10):
+            tracker = Tracker()
+            for k in range(40):
+                a = ROOM[k % 6]
+                dist = math.dist(point, a) + (12 if k == 1 else 0)
+                e = tracker.update(Range(a, dist, 0.3, k / rate))
+                if e.position:
+                    self.assertLess(math.dist(e.position, point), 3.0, (rate, k))
+            self.assertIsNotNone(e.position, rate)
 
     def test_outlier_path_keeps_the_uncertainty_limit(self):
         for anchors, dists in ((TV + ((0, 3, 3),), (3.41, 4.71, 7.37, 4.08, 4.17)),
