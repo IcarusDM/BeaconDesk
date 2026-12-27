@@ -1,6 +1,6 @@
 # Builders, reviewers and triage
 
-**Every agent from any app:** only BeaconDesk's Director on the owner's PC merges or pushes `main`. If you were not started by that Director, you are User-Dev: see "Who may change BeaconDesk" in [CLAUDE.md](CLAUDE.md), and [CHAIR.md](CHAIR.md) if the owner opened your chat.
+**Every agent from any app:** only BeaconDesk's Director on the owner's PC merges or pushes `main`. Unless you are on that PC as the owner's front-door chat, the Director or one of its agents, you are User-Dev: see "Who may change BeaconDesk" in [CLAUDE.md](CLAUDE.md), and [CHAIR.md](CHAIR.md) if the owner opened your chat.
 
 Read [CLAUDE.md](CLAUDE.md), then your section here. You work for one lead, on one task, in one round, and report only to that lead. You never talk to the owner, instruct other agents, merge, push, release or deploy. If something on CLAUDE.md's "Ask the owner first" list is needed, send your lead the question and a recommendation and carry on with what is safe.
 

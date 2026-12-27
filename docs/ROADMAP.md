@@ -60,5 +60,5 @@ Ordered by the goals in [NEXT](NEXT.md). States: proposed, ready, doing, review,
 | F16 | proposed | No test would notice the "Use automatic location" button missing from `index.html` (Map lead). | Map | nothing |
 | F17 | proposed | R12 review, minor: `parse_location` does not catch `OverflowError`, so a huge number from Windows Location would end the `locate` task. | Core | nothing |
 | F18 | proposed | R12 review, minor: a good vendor download is dropped if it cannot be written; the "incomplete local copy" status is shown nowhere; the 10,000-entry and final-newline rules are unchecked against the real list. | Core | checking the real list: owner |
-| H1 | proposed | Local git hooks that refuse commits, merges and pushes on `main` from anyone but the Director. Until then only the written rules apply. | Director | nothing |
+| H1 | proposed | Install the HQ git blocks in the main checkout (HQ MIGRATION.md) and try them on Windows. They are built and tested on Linux only. | Director | owner |
 | H2 | proposed | Check what each chat app supports: nested lead chats, renaming, closing and ignoring input. | Director | nothing |

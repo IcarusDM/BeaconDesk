@@ -13,7 +13,7 @@ Saturday 18:00: freeze, fixes and docs only; unfinished work moves to the next w
 1. `main` is clean, pushed, and `python -I -S -B check.py` passes on it.
 2. Every merged change has its review where one is required.
 3. Write `docs/releases/<date>.md`: what changed, what was checked, what was not (Java build, real data, phone, browser, imagery) and known faults.
-4. Commit, then `git tag -a r<YYYY-MM-DD>` on that commit and push the tag.
+4. Commit, then `git tag -a r<YYYY-MM-DD>` on that commit, then push `main` and the tag.
 
 No GitHub release page, APK build or phone install without the owner's yes. A phone change that needs installing is listed as "built by nobody yet, not on the phone".
 

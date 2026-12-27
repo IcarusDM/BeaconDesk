@@ -2,7 +2,7 @@
 
 ## One gatekeeper and company roles, 2026-12-27
 
-Rule change: the Director alone merges, pushes and releases, through `alpha-latest`; leads hand over `ready/*` branches; chats from anywhere else are User-Dev; added the front door and Board Chair (CHAIR.md). Why: the owner asked for one live BeaconDesk that outside chats cannot change, and moved it to the KeysAndMovingPs organization. Expected: one gatekeeper. Documents only; no git block is built and none of the new flow has been run.
+Rule change: the Director alone merges, pushes and releases, through `alpha-latest`; leads hand over `ready/*` branches; chats from anywhere else are User-Dev; added the front door and Board Chair (CHAIR.md). Why: the owner asked for one live BeaconDesk that outside chats cannot change, and moved it to the KeysAndMovingPs organization. Expected: one gatekeeper. Documents only here; the git blocks live in HQ and are not installed, and no real cycle has run. Three read-only test agents walked the rules; their findings are fixed in the same pull request.
 
 ## Usage limit raised, 2026-12-26
 

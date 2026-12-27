@@ -21,6 +21,8 @@ The Core lead owns storage, API, phone app and `check.py`; the Director keeps th
 
 ## Round
 
+Before starting any agent, look for `hq-stop` in the folder `git rev-parse --git-common-dir` names; if it is there, start nothing and report. Build a `ready/*` branch in its own worktree (`git worktree add -b <branch> ../bd-work/<round>-ready main`). Before you end, remove your own worktrees that hold nothing uncommitted or ignored.
+
 Builders get one task each with exact files and a done test, a branch `build/bd-<round>-<id>`, a worktree `../bd-work/<round>-<id>` and a scratch folder `../bd-scratch/<round>-<id>`. You may write a small task yourself; then a reviewer always reads it. Read every whole diff. Run `python -I -S -B check.py`, not piped. A bug fix needs a test that failed first. A reviewer reads anything touching privacy, networking (including map tile requests), security or releases. Check late pages, playback gaps, device switches and export ownership with made-up data.
 
 Note that the check only syntax-checks `dashboard.js` and `atlas.js` unless `tests/ui/` holds a test for the behaviour; add one.

@@ -8,7 +8,7 @@ Only the **Director**, started by the owner (or by the owner's front-door chat) 
 
 Everything else (another app such as ChatGPT or Codex, a cloud session, another clone or folder) is **User-Dev**: work on a `user-dev/<name>` branch, label the pull request `User-Dev`, and never merge or push to `main`. User-Dev work is never merged automatically; the Director reviews or rebuilds what the owner wants kept. The owner may merge by hand.
 
-Git does not block this yet (see ROADMAP): follow it anyway.
+Only the Director edits files in the main checkout: dashboard files are live as soon as they are saved. Git blocks for `main` are in `KeysAndMovingPs/HQ` (MIGRATION.md, "Git blocks"); they catch mistakes only, so follow this rule whether or not they are installed.
 
 ## Who reads what
 
@@ -16,7 +16,7 @@ Git does not block this yet (see ROADMAP): follow it anyway.
 
 | You are | Read |
 | --- | --- |
-| A chat the owner opened and told to get to work, or to talk ideas | [CHAIR.md](CHAIR.md) |
+| Any chat the owner opened | [CHAIR.md](CHAIR.md) |
 | Director | [DIRECTOR.md](DIRECTOR.md) |
 | Core lead | [ORCHESTRATOR.md](ORCHESTRATOR.md) |
 | Map & dashboard lead | [MAP_DASHBOARD_LEAD.md](MAP_DASHBOARD_LEAD.md) |

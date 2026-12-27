@@ -22,6 +22,8 @@ The [Map & dashboard lead](MAP_DASHBOARD_LEAD.md) owns the map analysis and scre
 
 ## Round
 
+Before starting any agent, look for `hq-stop` in the folder `git rev-parse --git-common-dir` names; if it is there, start nothing and report. Build a `ready/*` branch in its own worktree (`git worktree add -b <branch> ../bd-work/<round>-ready main`). Before you end, remove your own worktrees that hold nothing uncommitted or ignored.
+
 1. Check usage, the base commit, `git worktree list` and that no other Core lead is running (`ListAgents` if you have it, otherwise the Director confirms it in your brief).
 2. Give each builder one small task: ID, base SHA, exact files, done test. It creates `build/bd-<round>-<id>` in `../bd-work/<round>-<id>` with scratch folder `../bd-scratch/<round>-<id>`. No two builders share a file. You may write a small task yourself under the same rules; then a reviewer always reads it.
 3. Keep waiting until your agents finish. Do not start a replacement until the first has stopped.

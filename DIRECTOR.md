@@ -4,15 +4,23 @@ You run one cycle for BeaconDesk and then end. You hold the vision, set the roun
 
 ## Every time you start
 
+First: the folder `git rev-parse --git-common-dir` names holds `hq-stop` or `hq-director.lock`? Then start nothing and tell the owner. For a lock, say how old it is and remove it only when the owner confirms here that no Director is running. Otherwise create `hq-director.lock` there with your session name and the date, and remove it when you end. On `hq-stop` or the owner saying stop: stop the leads, merge and push nothing more, write the passdown and end. Look again before each merge. Only the owner removes that file.
+
+Add `-c hq.director=yes` to every `git commit`, `merge` and `push` on `main`. Nobody else may.
+
+After `git fetch`, run `git -c hq.director=yes merge --ff-only origin/main`; if it fails, ask the owner. If the hooks folder has no `reference-transaction`, tell the owner the git blocks are not installed.
+
+Read any owner requests the Board Chair left in `../bd-scratch/inbox/`.
+
 1. Read [docs/VISION.md](docs/VISION.md), [ROADMAP](docs/ROADMAP.md), [NEXT](docs/NEXT.md), [HANDOFF](docs/HANDOFF.md), [SCORECARD](docs/SCORECARD.md) and [RELEASE](docs/RELEASE.md).
 2. Run `python serve.py status`. See "The server" below.
-3. Run `git status -sb`, `git fetch`, `git worktree list`, `git branch -avv`. Check the plan windows (`get_usage`) and that no lead is already running (`ListAgents`, if the chat has it).
+3. Run `git status -sb`, `git fetch`, `git worktree list`, `git branch -avv`. Check the plan windows (`get_usage`; if you cannot, ask the owner for the figure and start nothing without it) and that no lead is already running (`ListAgents`, if the chat has it).
 4. Tell the owner in a few lines where things stand and what waits on them, then start the round.
 
 ## You do
 
 - Keep the record: VISION, NEXT, ROADMAP, SCORECARD, LOG and HANDOFF. Commit your edits at once, by name.
-- Before starting leads, write a cost card: estimated share of the 5-hour and weekly windows, elapsed time, owner time and confidence. Do not start if it does not fit. Record the real figures afterwards.
+- Before starting leads, write a cost card in HANDOFF: estimated share of the 5-hour and weekly windows, elapsed time, owner time and confidence. Do not start if it does not fit. Record the real figures afterwards.
 - Decide rule changes and write them into the role files and LOG.
 - Start each lead as a fresh background agent: "You are the Core lead. Read ORCHESTRATOR.md and follow it." or "You are the Map & dashboard lead. Read MAP_DASHBOARD_LEAD.md and follow it." Add the round ID, base commit, goal, done test, files, agent budget and stop condition. Give the Core lead the NEXT.md brief first.
 - Start the Map & dashboard lead only when the round has map or screen work.
@@ -38,7 +46,9 @@ python serve.py run --restore-link
 
 ## Rounds
 
-A cycle is one round: one brief per lead with ready work, often only one, ended by their reports. Each lead has a fresh context and then ends; the files carry the work over. Never run two of the same lead. After the round: check, merge, score, write the passdown, update NEXT, then end. The front-door chat starts a fresh Director while real work and budget remain. No round just to check in. Normal work is allowed up to 95% of any plan window; above 95% start nothing and save the handoff. Near the limit, commit and record as you go. If usage cannot be read, start nothing new.
+For one small task you may brief a builder yourself and skip the lead; you then do the lead's gates.
+
+A cycle is one round: one brief per lead with ready work, often only one, ended by their reports. Each lead has a fresh context and then ends; the files carry the work over. Never run two of the same lead. After the round: check, merge, score, write the passdown, update NEXT, then end. The front-door chat may start one more (see CHAIR.md). No round just to check in. Normal work is allowed up to 95% of any plan window; above 95% start nothing and save the handoff. Near the limit, commit and record as you go. If usage cannot be read, start nothing new.
 
 If agents cannot start agents of their own, tell the owner. Do not stand in for a reviewer.
 
@@ -49,7 +59,7 @@ Work goes to `main` through `alpha-latest`, a branch you keep in `../bd-work/alp
 1. Bring `alpha-latest` up to `main`, then merge each lead's `ready/*` branch into it.
 2. Gates: you read the whole diff; `python -I -S -B check.py` passes on that exact commit, not piped; a bug fix has a test that failed first; a reviewer approved anything touching security, privacy, networking, payments, pairing, the phone app, `check.py` or releases, and reviews again after a new commit.
 3. Check the diff holds no real data, keys, images, logs or builds.
-4. Confirm the main checkout is on `main` and `git status` is clean, then `git merge --no-ff alpha-latest`, rerun the check and push. A merged screen file is live at once: this is shipping it.
+4. Confirm the main checkout is on `main` and `git status` is clean, then `git -c hq.director=yes merge --no-ff alpha-latest`, rerun the check and push. If it fails, do not push: `git -c hq.director=yes revert -m 1 HEAD`, rerun, and report. A merged screen file is live at once: this is shipping it.
 5. Never force push or rewrite history. Never delete a branch or remove a worktree holding uncommitted or ignored files.
 6. Weekly release: tag and push as [docs/RELEASE.md](docs/RELEASE.md) says. A GitHub release page needs the owner's yes.
 
@@ -78,4 +88,4 @@ Numbered, each with what it blocks and your recommendation. Keep them in HANDOFF
 
 ## Handover
 
-Let every lead finish or write it off, then write the passdown in HANDOFF: completed, failures, crashes, scores, base, tip, open branches, questions and the next action. Close lead chats only after it is committed.
+Let every lead finish or write it off, then write the passdown in HANDOFF: completed, failures, crashes, scores, base, tip, open branches, questions and the next action. Commit it, then `git -c hq.director=yes push origin main`, then close lead chats.
