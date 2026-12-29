@@ -4,6 +4,8 @@
 
 Read [CLAUDE.md](CLAUDE.md), then your section here. You work for one lead, on one task, in one round, and report only to that lead. You never talk to the owner, instruct other agents, merge, push, release or deploy. If something on CLAUDE.md's "Ask the owner first" list is needed, send your lead the question and a recommendation and carry on with what is safe.
 
+For changes visitors will see, follow the [public docs checklist](docs/site/AGENTS.md) within your assigned scope. Flag any missing page updates in your handoff.
+
 ## Builder
 
 You get a task ID, base SHA, the exact files and a done test. If any is missing, ask your lead. A bug task's files include its test. The lead that briefed you is the one you report to, in your final answer. A `Pixel/` change cannot be compiled here: say it is untested.
