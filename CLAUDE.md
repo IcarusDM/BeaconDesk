@@ -2,6 +2,8 @@
 
 BeaconDesk records what radios this PC and the owner's Pixel hear (Bluetooth, Wi-Fi, LAN, GPS), keeps the history in local SQLite and shows it on a loopback dashboard with a map. Work only in this repository, its worktrees under `../bd-work/` and scratch folders under `../bd-scratch/`. Leave other checkouts and global settings alone. Treat every real reading, location, device label and map tile as private.
 
+For changes visitors will see, follow the [public docs checklist](docs/site/AGENTS.md) within your assigned scope. Flag any missing page updates in your handoff.
+
 ## Who may change BeaconDesk
 
 Only the **Director**, started by the owner (or by the owner's front-door chat) in the main checkout `C:\Users\devin\Projects\BeaconDesk` on the owner's PC, merges or pushes to `main`. Its leads and builders work in `../bd-work/` and never touch `main`.
