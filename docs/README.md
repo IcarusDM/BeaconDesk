@@ -61,6 +61,10 @@ The server PC places itself on the map from Windows Location. To pin it, hold th
 
 Drag to pan. Use the wheel, arrows, fit and zoom controls. In **Layers**, enable individual overlays or use offline tiles only. The map loads visible imagery from [USGS The National Map](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) when online, and close views from [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9). The tile numbers reveal the approximate area being viewed. Device IDs and measurements stay on this PC. See [Map evidence](MAP.md) for accuracy rules, confidence and scoring.
 
+## Website
+
+The public website shows the pages listed in [site/icarus.yml](site/icarus.yml); see [the website feed](site/README.md).
+
 ## Working with agents
 
 Open a chat at the repository root and say "get to work on BeaconDesk"; [CHAIR.md](../CHAIR.md) starts the [Director](../DIRECTOR.md). Rules are in [CLAUDE.md](../CLAUDE.md), current goals in [NEXT](NEXT.md), releases in [RELEASE](RELEASE.md). `check.py` needs Node 22.13 or later.

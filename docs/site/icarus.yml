@@ -1,0 +1,17 @@
+# Read by the Icarus website (IcarusDM/WebSite). Format: docs/site/README.md.
+title: BeaconDesk
+tagline: Records what radios your PC and phone can hear, and keeps the history on your own machine.
+status: In development
+order: 10
+highlights:
+  - Bluetooth, Wi-Fi, LAN and GPS readings in one inventory
+  - History kept in local SQLite on your PC
+  - Loopback dashboard with a survey map
+  - Shows the evidence behind what it links together
+pages:
+  - { title: Overview, file: docs/site/overview.md }
+  - { title: Vision, file: docs/VISION.md }
+  - { title: Windows guide, file: docs/README.md }
+  - { title: Signal flow, file: docs/SIGNALS.md }
+  - { title: Map evidence, file: docs/MAP.md }
+  - { title: Build plan, file: docs/ROADMAP.md }
